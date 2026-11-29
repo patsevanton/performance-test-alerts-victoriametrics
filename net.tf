@@ -37,15 +37,11 @@ resource "yandex_vpc_subnet" "vmalert-e" {
   route_table_id = yandex_vpc_route_table.rt.id  # Маршрутизация исходящего трафика через NAT-шлюз
 }
 
-# Публичный IP-адрес для NAT-шлюза
-resource "yandex_vpc_address" "nat" {
-  name = "nat-pip"
-  external_ipv4_address {
-    zone_id = yandex_vpc_subnet.vmalert-a.zone
-  }
-}
-
-# NAT-шлюз для исходящего трафика из приватных подсетей
+# NAT-шлюз для исходящего трафика из приватных подсетей.
+# shared_egress_gateway не требует собственного статического адреса: трафик нод
+# выходит через общий шлюз облака. Отдельный yandex_vpc_address здесь не нужен —
+# он висел бы зарезервированным (USED=false), то есть публичный IP был бы
+# выделен, но не использован.
 resource "yandex_vpc_gateway" "nat" {
   name = "nat-gw"
   shared_egress_gateway {}

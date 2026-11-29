@@ -142,7 +142,7 @@ resource "helm_release" "traefik" {
   name             = "traefik"
   chart            = "traefik"
   repository       = "https://traefik.github.io/charts"
-  version          = "41.4.0"
+  version          = "43.0.0"
   namespace        = "traefik"
   create_namespace = true
 
