@@ -4,9 +4,10 @@ resource "yandex_vpc_network" "vmalert" {
 }
 
 # Подсеть в зоне "ru-central1-a".
-# Рабочие зоны — только ru-central1-a и ru-central1-d: ru-central1-b выключена
-# ("zone ... is disabled. No new resources could be allocated"), в ru-central1-e
-# нет свободных ресурсов, ru-central1-k недоступна.
+# Рабочие зоны — ru-central1-a, ru-central1-d и ru-central1-e: ru-central1-b
+# выключена ("zone ... is disabled. No new resources could be allocated"),
+# ru-central1-k недоступна. В ru-central1-e capacity под worker nodes ограничена,
+# поэтому terraform apply может не создать там worker nodes (см. k8s.tf).
 # CIDR 10.0.1.0/24 в ru-central1-a уже занят подсетью elastic-chaos-a в этом же
 # облаке (проверка YC «Subnet CIDRs can not overlap» смотрит не только на сеть),
 # поэтому берём 10.0.5.0/24.
@@ -26,10 +27,9 @@ resource "yandex_vpc_subnet" "vmalert-d" {
 }
 
 # Подсеть в зоне "ru-central1-e".
-# Региональный master требует ровно три зоны, а рабочих зон для нод сейчас две
-# (ru-central1-a и ru-central1-d). Мастер в ru-central1-e создаётся — так же
-# развёрнуты остальные кластеры этого облака, — но ноды в эту зону не ставим:
-# свободных ресурсов для них там нет.
+# Региональный master требует ровно три зоны, и группа worker nodes теперь тоже
+# распределена по a/d/e. Зона e — самая рискованная по capacity: если облако
+# не даёт ресурсы, worker nodes в ней останутся в статусе provisioning/error.
 resource "yandex_vpc_subnet" "vmalert-e" {
   v4_cidr_blocks = ["10.0.3.0/24"]               # CIDR блок для подсети (IP-диапазон)
   zone           = "ru-central1-e"               # Зона, где будет размещена подсеть
@@ -38,7 +38,7 @@ resource "yandex_vpc_subnet" "vmalert-e" {
 }
 
 # NAT-шлюз для исходящего трафика из приватных подсетей.
-# shared_egress_gateway не требует собственного статического адреса: трафик нод
+# shared_egress_gateway не требует собственного статического адреса: трафик worker nodes
 # выходит через общий шлюз облака. Отдельный yandex_vpc_address здесь не нужен —
 # он висел бы зарезервированным (USED=false), то есть публичный IP был бы
 # выделен, но не использован.

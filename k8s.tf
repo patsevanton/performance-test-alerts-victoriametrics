@@ -53,7 +53,7 @@ resource "yandex_kubernetes_cluster" "vmalert" {
     public_ip = true # Включение публичного IP для доступа к мастеру
   }
 
-  # Сервисный аккаунт для управления кластером и нодами
+  # Сервисный аккаунт для управления кластером и worker nodes
   service_account_id      = yandex_iam_service_account.sa_k8s_editor.id
   node_service_account_id = yandex_iam_service_account.sa_k8s_editor.id
 
@@ -73,46 +73,51 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
   description = "Node group for the Managed Service for Kubernetes cluster"
   name        = "k8s-node-group"
   cluster_id  = yandex_kubernetes_cluster.vmalert.id
-  version     = "1.33" # Версия Kubernetes на нодах
+  version     = "1.33" # Версия Kubernetes на worker nodes
 
   scale_policy {
     fixed_scale {
-      # 16 нод по 8 vCPU / 16 ГБ (C1). При 800 app + DaemonSet хватает с запасом:
-      # 16 × 110 = 1760 pod slots против ~850 нужных. Крупнее нода — vmstorage
-      # (4-6 Gi) и apps не давят друг друга по памяти, а 16 нод смягчают
-      # последствия остановки одной preemptible-ноды (~6% мощностей).
-      size = 16 # кол-во нод
+      # 16 worker nodes по 8 vCPU / 16 ГБ (C1). При 800 app + DaemonSet хватает с запасом:
+      # 16 × 110 = 1760 pod slots против ~850 нужных. Крупнее worker node — vmstorage
+      # (10Gi) и apps не давят друг друга по памяти, а 16 worker nodes смягчают
+      # последствия остановки одной preemptible worker node (~6% мощностей).
+      size = 16 # число worker nodes
     }
   }
 
   allocation_policy {
-    # Распределение нод по зонам отказоустойчивости
+    # Распределение worker nodes по трём зонам, чтобы реплики vmks и apps могли
+    # раскладываться по a/d/e и кластер переживал потерю одной зоны.
+    # Раньше в ru-central1-e не хватало capacity под worker nodes: перед apply
+    # проверить, что зона принимает новые ресурсы (terraform plan / YC console).
     location { zone = local.subnet_a_zone }
     location { zone = local.subnet_d_zone }
+    location { zone = local.subnet_e_zone }
   }
 
   instance_template {
     # Переходим на standard-v3: более современная платформа, лучше подходит под текущий CPU-bound профиль кластера.
     platform_id = "standard-v3"
 
-    # Используем preemptible-ноды для снижения стоимости стенда.
+    # Используем preemptible worker nodes для снижения стоимости testbed.
     scheduling_policy {
       preemptible = true
     }
 
     network_interface {
-      nat = false # Публичные IP на нодах выключены; исходящий трафик через NAT-шлюз (см. net.tf)
+      nat = false # Публичные IP на worker nodes выключены; исходящий трафик через NAT-шлюз (см. net.tf)
       subnet_ids = [
         local.subnet_a_id,
-        local.subnet_d_id
+        local.subnet_d_id,
+        local.subnet_e_id
       ]
     }
 
     resources {
-      # 8 vCPU / 16 ГБ на ноду (C1). На 8 ГБ allocatable ~5.76 GiB, из-за чего
-      # vmstorage (limits 6Gi) вытеснялся по memory pressure и vminsert терял
-      # запись. На 16 ГБ allocatable ~14 GiB — vmstorage + apps влезают с запасом.
-      # vCPU удвоены и под CPU-bound профиль vmstorage/vmalert.
+      # 8 vCPU / 16 ГБ на worker node (C1). На 8 ГБ allocatable ~5.76 GiB, из-за чего
+      # vmstorage не помещался по памяти и вытеснялся по memory pressure, а vminsert
+      # терял запись. На 16 ГБ allocatable ~14 GiB — vmstorage (limit 10Gi) и apps
+      # влезают с запасом. vCPU удвоены под CPU-bound профиль vmstorage/vmalert.
       cores  = 8  # vCPU
       memory = 16 # ГБ
     }

@@ -1,5 +1,5 @@
 grafana:
-  # Высокий приоритет: мониторинг не должен вытесняться apps-нагрузкой стенда.
+  # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
   priorityClassName: vmks-critical
   ingress:
     ingressClassName: traefik
@@ -17,7 +17,7 @@ defaultDatasources:
         jsonData:
           httpMethod: POST
           queryTimeout: 300s
-          # Снижает число точек на панель и нагрузку параллельных подзапросов к backend на широких диапазонах.
+          # Снижает число точек на панель и load от параллельных подзапросов к backend на широких диапазонах.
           timeInterval: 30s
 
 defaultRules:
@@ -51,20 +51,22 @@ vmcluster:
   enabled: true
   spec:
     # replicationFactor — число копий каждой точки при записи (не число vmstorage).
-    # Здесь RF=3 и N=3 vmstorage: каждая точка пишется на 3 ноды, потеря 1 ноды оставляет
-    # кворум записи 2/3 — данные доступны и продолжают писаться. Потеря 2 нод = потеря
-    # кворума и данных. Компромисс: +объём хранения (каждая точка хранится в RF копиях).
+    # Здесь RF=3 и N=3 vmstorage: каждая точка пишется на 3 vmstorage-node,
+    # потеря 1 vmstorage-node оставляет кворум записи 2/3 — данные доступны
+    # и продолжают писаться. Потеря 2 vmstorage-nodes = потеря кворума и данных.
+    # Компромисс: +объём хранения (каждая точка хранится в RF копиях).
     replicationFactor: 3
 
     vmstorage:
       # Иначе оператор подмешивает свои значения CPU по умолчанию поверх requests из values.
       useDefaultResources: false
-      # Высокий приоритет: мониторинг не должен вытесняться apps-нагрузкой стенда.
+      # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
       priorityClassName: vmks-critical
       replicaCount: 3
       podDisruptionBudget:
         minAvailable: 2
-      # Распределяем 3 реплики по зонам, чтобы одна AZ не собрала все stateful-поды.
+      # Раскладываем 3 реплики по зонам a/d/e: потеря одной зоны оставляет
+      # кворум записи 2/3 при replicationFactor: 3.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -86,7 +88,7 @@ vmcluster:
                 storage: 65Gi
       # Поиск выполняется на vmstorage; дефолт maxConcurrentRequests=2 даёт 429 «couldn't start executing in 10s»
       # при параллельных запросах от vmselect/vmalert (см. также vmselect.extraArgs).
-      # Поднято с 64 до 128: на прогоне 40 000 правил 64 стало узким местом —
+      # Лимит поднят до 128: на run 40 000 правил предыдущее значение стало узким местом,
       # vmalert получал массовые 429 «couldn't start executing the request in 60s».
       extraArgs:
         search.maxConcurrentRequests: "128"
@@ -99,24 +101,12 @@ vmcluster:
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         # При изменении scrapeInterval — синхронно менять здесь и в vmselect.extraArgs.
         dedup.minScrapeInterval: 20s
-      # Memory: при 50000 ALERTS пик container_memory_working_set_bytes ~3106Mi (линейно ~57,8 MiB / 1000 ALERTS).
-      # 4Gi (4096Mi) покрывали пик с небольшим остатком, но при росте за 50k ALERTS лимит исчерпывается
-      # (~70k ALERTS → ~4Gi). Поднимаем до 5Gi без production-запаса — только под измеренный профиль теста.
-      # Memory: при насыщении вставки working set дошел до ~4.9Gi при limits 5Gi — впритык
-      # к OOM. Поднимаем до 6Gi под merge частей при высоком ingestion.
-      # Memory: на preemptible-нодах 8GB pod memory pressure evict'ил vmstorage (The node was low on
-      # resource: memory) — limits 8Gi физически недостижимы (allocatable ноды ~5.76 GiB).
-      # Ноды увеличены до 16 GiB (allocatable ~14 GiB, k8s.tf), поэтому:
-      #   requests.memory 1Gi→4Gi — реальный рабочий набор, иначе планировщик набивал
-      #     на ноду vmstorage apps и та уходила в MemoryPressure;
-      #   limits.memory 8Gi→6Gi — выше замеренного working set (~4.8–5.4 GiB), но ≤ allocatable.
-      # CPU: при насыщении вставки usage уперся в limits 6 (2.1–3.0 ядер по kubectl top),
-      # vminsert-очередь vmagent переполнялась и дропала данные. Поднимаем до 8 под merge,
-      # а requests.cpu 500m→2 резервируют ядра под CPU-bound merge частей.
-      # Memory: на прогоне 40 000 правил все три vmstorage уходили в OOMKilled (exit 137)
-      # при limits 6Gi (working set доходил до ~6.0 GiB на vmstorage-2 и ~6.1 GiB на vmstorage-0).
-      # Ноды 16 GiB (allocatable ~14 GiB) позволяют поднять запас: limits 6Gi→10Gi,
-      # requests 4Gi→6Gi — под merge частей и пик ingestion без OOM.
+      # Memory: на run 40 000 правил все три vmstorage уходили в OOMKilled (exit 137)
+      # при limits 6Gi (working set доходил до ~6.1 GiB). Nodes 16 GiB (allocatable ~14 GiB)
+      # позволяют держать limits 10Gi и requests 6Gi под merge частей и пик ingestion.
+      # CPU: при насыщении вставки usage упирался в limits 6 (2.1–3.0 ядер по kubectl top),
+      # очередь vminsert переполнялась и дропала данные. limits 8 и requests 2 —
+      # запас под CPU-bound merge частей.
       resources:
         limits:
           cpu: "8"
@@ -128,14 +118,14 @@ vmcluster:
     vmselect:
       useDefaultResources: false
       priorityClassName: vmks-critical
-      # Масштабируем под 50000 ALERTS: на 3 репликах при ~45000 начиналось насыщение
-      # (vm_concurrent_select_limit_reached_total > 0). 6 реплик × 32 concurrent = 192
-      # параллельных select вместо 96 — запас под пик от vmalert (restore ALERTS_FOR_STATE + eval).
+      # Масштабируем под 40 000 алертов (800 app × 50): на 3 репликах при ~45000 начиналось насыщение
+      # (vm_concurrent_select_limit_reached_total > 0). 6 реплик × 128 concurrent = 768
+      # параллельных select — запас под пик от vmalert (restore ALERTS_FOR_STATE + eval).
       replicaCount: 6
       podDisruptionBudget:
         minAvailable: 4
-      # Распределяем 6 реплик по зонам (vmselect stateless, но запросы
-      # расходятся по всем storage-нодам — изолируем AZ для устойчивости).
+      # Раскладываем 6 реплик по зонам a/d/e (vmselect stateless, но запросы
+      # расходятся по всем vmstorage-nodes — изолируем зону на случай отказа).
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -145,7 +135,7 @@ vmcluster:
               app.kubernetes.io/name: vmselect
       # При большом числе VMRule vmalert шлёт много запросов (restore ALERTS_FOR_STATE + eval).
       # Дефолт maxConcurrentRequests=2 даёт 429 и "couldn't start executing in 10s".
-      # Поднято с 64 до 128: на прогоне 40 000 правил 64 стало узким местом —
+      # Лимит поднят до 128: на run 40 000 правил предыдущее значение стало узким местом —
       # массовые 429 «couldn't start executing the request in 60.000 seconds».
       extraArgs:
         search.maxConcurrentRequests: "128"
@@ -175,7 +165,8 @@ vmcluster:
       replicaCount: 2
       podDisruptionBudget:
         minAvailable: 1
-      # Распределяем 2 реплики по зонам, чтобы ingress-трафик remote-write не падал целиком в одну AZ.
+      # Раскладываем 2 реплики по зонам, чтобы ingress-трафик remote-write
+      # не падал целиком в одну зону.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -201,8 +192,8 @@ vmcluster:
         - vmselect.${ingress_public_ip}.sslip.io
 
 prometheus-node-exporter:
-  # Высокий приоритет: DaemonSet node-exporter не должен вытесняться apps-нагрузкой стенда
-  # (без этого на нодах с maxPods=110 он уходил в Pending: «Too many pods»).
+  # Высокий приоритет: DaemonSet node-exporter не должен вытесняться apps-load в testbed
+  # (без этого на worker nodes с maxPods=110 он уходил в Pending: «Too many pods»).
   priorityClassName: vmks-critical
 
 alertmanager:
@@ -216,9 +207,18 @@ alertmanager:
     replicaCount: 2
     podDisruptionBudget:
       minAvailable: 1
+    # 2 реплики в кластерном режиме: раскладываем по зонам, чтобы потеря
+    # одной зоны не оставляла Alertmanager без кворума.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: alertmanager
     # Persistence для кластерного состояния (silences, notification log).
-    # Без PV состояние silences теряется при рестарте/пересоздании подов —
-    # добавляем volumeClaimTemplate, чтобы Alertmanager переживал рестарты.
+    # Без PV состояние silences теряется при restart/recreation Pod'ов —
+    # добавляем volumeClaimTemplate, чтобы Alertmanager переживал restarts.
     storage:
       volumeClaimTemplate:
         spec:
@@ -228,7 +228,7 @@ alertmanager:
             requests:
               storage: 1Gi
 
-    # Memory: 1536Mi давало OOMKilled (Exit 137) — после рестарта vmalert (2 реплики) доставляет
+    # Memory: 1536Mi давало OOMKilled (Exit 137) — после restart vmalert (2 реплики) доставляет
     # backlog из ~16k правил (360 VMRule), память Alertmanager растёт скачком
     # (689Mi → 958Mi за минуту после старта) и упирается в лимит → CrashLoopBackOff
     # → vmalert получает connection refused по :9093. Поднимаем до 4Gi.
@@ -242,7 +242,7 @@ alertmanager:
         memory: 512Mi
 
 kube-state-metrics:
-  # Высокий приоритет: мониторинг не должен вытесняться apps-нагрузкой стенда.
+  # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
   priorityClassName: vmks-critical
 
 vmalert:
@@ -258,11 +258,20 @@ vmalert:
     evaluationInterval: "1m"
     podDisruptionBudget:
       minAvailable: 1
+    # 2 реплики: раскладываем по зонам a/d/e, чтобы потеря зоны не оставляла
+    # vmalert без живой реплики.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmalert
 
     # CPU: по VictoriaMetrics (cadvisor) max_over_time(rate(usage[1m])[30m]) до ~3.35 ядер/под;
     # при limits 4–5 всё ещё был rate(container_cpu_cfs_throttled_seconds_total) > 0 на нагруженных подах.
     # limits 6 + requests 4 (было 3): при ~113% от request подняли гарантию под фактическую оценку правил.
-    # Memory: 5Gi давало OOMKilled (Exit 137) — после рестарта vmalert восстанавливает тысячи состояний
+    # Memory: 5Gi давало OOMKilled (Exit 137) — после restart vmalert восстанавливает тысячи состояний
     # алертов (ExtraAlert0xx restored to state) для сотен app × несколько правил → рост памяти → OOM.
     resources:
       limits:
@@ -282,6 +291,15 @@ vmagent:
     scrapeInterval: 20s
     podDisruptionBudget:
       minAvailable: 1
+    # 2 реплики скрейпинга: раскладываем по зонам, чтобы при потере зоны
+    # оставалась живая реплика vmagent.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
     extraArgs:
       promscrape.maxScrapeSize: "134217728"
     # 768Mi давало OOMKilled: kubernetes_sd + сотни/тысячи целей держат метаданные в памяти.
@@ -305,6 +323,15 @@ victoria-metrics-operator:
   podDisruptionBudget:
     enabled: true
     minAvailable: 1
+  # 2 реплики с leader election: раскладываем по зонам, чтобы потеря зоны
+  # не оставляла control plane VictoriaMetrics без активного оператора.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: victoria-metrics-operator
   # Memory: 2Gi давало OOMKilled (Exit 137) — оператор держит in-memory кэш client-go
   # для ~800 namespace × CRD (15+ контроллеров с worker count: 15 каждый).
   resources:
