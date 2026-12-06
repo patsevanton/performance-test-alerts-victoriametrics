@@ -13,6 +13,10 @@ app:
     tenants: 5
     routes: 10
     histBuckets: 5
+    # Переопределяют значения по умолчанию: region — иначе приложение берёт
+    # "unknown", version — иначе используется appVersion чарта.
+    region: ""
+    version: ""
 
 replicaCount: 1
 

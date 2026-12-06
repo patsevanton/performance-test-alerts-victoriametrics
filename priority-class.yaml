@@ -4,4 +4,4 @@ metadata:
   name: vmks-critical
 value: 1000000
 globalDefault: false
-description: "High priority for VictoriaMetrics stack components (vmks) — не вытесняется apps-нагрузкой стенда."
+description: "High priority for VictoriaMetrics stack components (vmks) — не вытесняется apps-load в testbed."
