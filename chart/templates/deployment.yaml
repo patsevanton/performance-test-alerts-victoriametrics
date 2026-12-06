@@ -45,12 +45,12 @@ spec:
               value: {{ .Values.app.cardinality.routes | quote }}
             - name: APP_HIST_BUCKETS
               value: {{ .Values.app.cardinality.histBuckets | quote }}
+            {{- if .Values.app.cardinality.region }}
             - name: APP_REGION
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.labels['topology.kubernetes.io/zone']
+              value: {{ .Values.app.cardinality.region | quote }}
+            {{- end }}
             - name: APP_VERSION
-              value: {{ .Chart.AppVersion | quote }}
+              value: {{ default .Chart.AppVersion .Values.app.cardinality.version | quote }}
             - name: GOMEMLIMIT
               valueFrom:
                 resourceFieldRef:
