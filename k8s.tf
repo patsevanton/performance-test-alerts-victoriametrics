@@ -27,7 +27,10 @@ resource "yandex_kubernetes_cluster" "vmalert" {
   network_id = local.network_id # Сеть, к которой подключается кластер
 
   master {
-    version = "1.33" # Версия Kubernetes мастера
+    # YC обновляет master вручную и только на одну минорную версию за раз.
+    # Если кластер уже создан на 1.33, прямой apply 1.33 → 1.35 отклоняется:
+    # сначала 1.34, затем 1.35. При создании с нуля 1.35 применяется сразу.
+    version = "1.35" # Версия Kubernetes мастера
     regional {
       region = "ru-central1" # Регион размещения мастера (3 зоны отказоустойчивости)
 
@@ -73,7 +76,9 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
   description = "Node group for the Managed Service for Kubernetes cluster"
   name        = "k8s-node-group"
   cluster_id  = yandex_kubernetes_cluster.vmalert.id
-  version     = "1.33" # Версия Kubernetes на worker nodes
+  # Версия node group не может быть выше master, а отставать от него —
+  # не больше чем на две минорные версии. Сначала обновляется master, затем nodes.
+  version = "1.35" # Версия Kubernetes на worker nodes
 
   scale_policy {
     fixed_scale {
