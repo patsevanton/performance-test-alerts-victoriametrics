@@ -9,6 +9,11 @@ spec:
   groups:
     - name: {{ include "golden-signal-app.name" . }}-alerts
       interval: {{ .Values.alerts.evaluationInterval | default "1m" }}
+      # vmalert выполняет правила внутри группы последовательно, если concurrency=1
+      # (дефолт). При 50 правилах в группе и большом числе групп цикл оценки
+      # не укладывается в interval — см. issue #3. concurrency>1 оценивает
+      # правила группы параллельно; растёт число одновременных запросов к vmselect.
+      concurrency: {{ .Values.alerts.concurrency | default 4 }}
       rules:
         {{- if .Values.alerts.errors.enabled }}
         - alert: HighErrorRate

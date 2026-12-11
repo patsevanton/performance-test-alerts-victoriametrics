@@ -2,7 +2,7 @@ terraform {
   required_providers {
     yandex = {
       source  = "yandex-cloud/yandex"
-      version = "~> 0.255"
+      version = "~> 0.260"
     }
     helm = {
       source  = "hashicorp/helm"

@@ -48,6 +48,24 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 `replicationFactor: 3` при трёх `vmstorage` в разных зонах означает, что потеря одной зоны оставляет кворум записи 2/3. Потеря двух зон кворум не оставляет. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переедет в другую зону до её восстановления, и кластер продолжит работать на кворуме 2/3.
 
+### Версии компонентов
+
+Версии зафиксированы в нескольких файлах; таблица ниже — сводка, по ней удобно проверять отставание:
+
+| Компонент | Версия | Где зафиксирована |
+| --- | --- | --- |
+| Kubernetes master и worker nodes | 1.35 | [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf) |
+| Terraform provider `yandex-cloud/yandex` | `~> 0.260` | [`versions.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/versions.tf) |
+| Terraform providers `hashicorp/helm`, `time`, `local` | 3.3.0, 0.14.2, 2.9.1 | [`versions.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/versions.tf) |
+| Traefik chart | 43.2.0 | [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf) |
+| `victoria-metrics-k8s-stack` | 0.99.1 | команда установки в этом разделе |
+| Go и образ сборки | 1.27, `golang:1.27-trixie` | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod), [`app/Dockerfile`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/Dockerfile) |
+| `prometheus/client_golang` | 1.25.0 | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod) |
+| GitHub Actions | `actions/checkout@v7.0.1`, `docker/login-action@v4.8.0`, `docker/build-push-action@v7.4.0`, `huggingface/semver-release-action@v1.1.1` | [`.github/workflows/docker.yml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/.github/workflows/docker.yml) |
+
+Версии `victoria-metrics-operator`, `kube-state-metrics` и `prometheus-node-exporter` приходят как зависимости чарта `victoria-metrics-k8s-stack` и обновляются вместе с ним.
+
+
 ## Что генерирует load
 
 Load — 800 экземпляров приложения Golden Signal App (целевой уровень повторного run, 40 000 алертов), каждый в своём namespace как отдельный Helm release. Приложение ([`app/main.go`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/main.go)) экспонирует метрики через `prometheus/client_golang`. Тяжёлые алерты на кардинальные метрики PromQL всегда активны и параметризуются через `app.cardinality.*` и `alerts.extra.count` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml).
@@ -104,6 +122,8 @@ Load — 800 экземпляров приложения Golden Signal App (це
 | `*_over_time` + `predict_linear` | 3    | 018–020 (`quantile_over_time`, `stddev_over_time`, `predict_linear`) |
 
 Часть тяжёлых правил ссылается на высококардинальные метрики `app_inflight_requests`, `app_cache_operations_total`, `app_queue_size`, `app_request_duration_seconds`. Все тяжёлые правила фильтруются по `job="{{ appName }}"`.
+
+Группа `VMRule` создаётся с `concurrency: 4` (`alerts.concurrency` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml)): по умолчанию `vmalert` оценивает правила внутри группы последовательно, и 50 правил в группе не укладываются в `evaluationInterval: 1m` (issue #3). Параллельная оценка четырёх правил ускоряет цикл и остаётся в пределах `search.maxConcurrentRequests: 128` на реплику `vmselect`.
 
 **Итого при 800 экземплярах:** 800 Deployment, 800 Service, 800 `VMServiceScrape`, 800 `VMRule`, 40 000 правил (16 000 тяжёлых + 24 000 простых).
 
