@@ -93,6 +93,12 @@ vmcluster:
       extraArgs:
         search.maxConcurrentRequests: "128"
         search.maxQueueDuration: "60s"
+        # Ограничиваем размер кэшей долей памяти: при 40 000 правил и ~5 млн рядов
+        # vmstorage упирался в memory limit 12Gi и OOMKilled (exit 137). Кэши
+        # (tsid, indexdb/dataBlocks, metricIDs) занимали около 7 GiB; 40 % вместо
+        # дефолтных 60 % сжимают tsid с 2.9 до 1.9 GiB и оставляют запас под
+        # merge частей и ingestion.
+        memory.allowedPercent: "40"
         # С v1.105.0 лимит вычисляется автоматически и может быть слишком мал при 16 concurrent + 4Gi;
         # фиксируем явно, чтобы запросы вроде topk(5, sum(vmalert_alerts_firing{…}) by(…)) не падали с 422.
         # vmalert_alerting_rules_last_evaluation_samples — по ряду на правило; при >1M правил 1M мало (422 TooManyTimeseries).
@@ -137,8 +143,9 @@ vmcluster:
               app.kubernetes.io/name: vmselect
       # При большом числе VMRule vmalert шлёт много запросов (restore ALERTS_FOR_STATE + eval).
       # Дефолт maxConcurrentRequests=2 даёт 429 и "couldn't start executing in 10s".
-      # Лимит поднят до 128: на run 40 000 правил предыдущее значение стало узким местом —
-      # массовые 429 «couldn't start executing the request in 60.000 seconds».
+      # 128 на реплику: поднимать до 256 пробовали на run 40 000 правил — стало хуже,
+      # запросы vmalert упирались в 5-минутный query timeout (`context deadline exceeded`),
+      # а vmstorage и при 128 работает на пределе (~7.8 ядра из 8).
       extraArgs:
         search.maxConcurrentRequests: "128"
         search.maxQueueDuration: "60s"
