@@ -116,19 +116,24 @@ RELEASE_NAME = os.environ.get("RELEASE_NAME", "vmks")
 _VMKS_STACK_PREFIX = f"{RELEASE_NAME}-victoria-metrics-k8s-stack"
 _OPERATOR_PREFIX = f"{RELEASE_NAME}-victoria-metrics-operator"
 
+# cAdvisor в kubelet отдаёт контейнерные метрики (`container_*`), а не
+# агрегированные по Pod'у `pod_*`: запросы по `pod_cpu_usage_seconds_total`
+# и `pod_memory_working_set_bytes` всегда возвращают пустой вектор, и колонки
+# CPU/MEM в снимках остаются пустыми. Суммируем по Pod'у, исключая
+# pause-контейнеры (`container!=""`, `image!=""`) и агрегаты cgroup (`container=""`).
 QUERIES = {
-    "vmalert_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmalert-{_VMKS_STACK_PREFIX}-.*"}}[2m]))*1000',
-    "vmstorage_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmstorage-{_VMKS_STACK_PREFIX}-.*"}}[2m]))*1000',
-    "vmselect_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmselect-{_VMKS_STACK_PREFIX}-.*"}}[2m]))*1000',
-    "vminsert_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"vminsert-{_VMKS_STACK_PREFIX}-.*"}}[2m]))*1000',
-    "vmagent_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmagent-{_VMKS_STACK_PREFIX}-.*"}}[2m]))*1000',
-    "operator_cpu": f'avg(rate(pod_cpu_usage_seconds_total{{namespace="vmks",pod=~"{_OPERATOR_PREFIX}-.*"}}[2m]))*1000',
-    "vmalert_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"vmalert-{_VMKS_STACK_PREFIX}-.*"}})/1024/1024',
-    "vmstorage_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"vmstorage-{_VMKS_STACK_PREFIX}-.*"}})/1024/1024',
-    "vmselect_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"vmselect-{_VMKS_STACK_PREFIX}-.*"}})/1024/1024',
-    "vminsert_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"vminsert-{_VMKS_STACK_PREFIX}-.*"}})/1024/1024',
-    "vmagent_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"vmagent-{_VMKS_STACK_PREFIX}-.*"}})/1024/1024',
-    "operator_mem": f'avg(pod_memory_working_set_bytes{{namespace="vmks",pod=~"{_OPERATOR_PREFIX}-.*"}})/1024/1024',
+    "vmalert_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmalert-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "vmstorage_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmstorage-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "vmselect_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmselect-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "vminsert_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"vminsert-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "vmagent_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"vmagent-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "operator_cpu": f'avg(sum(rate(container_cpu_usage_seconds_total{{namespace="vmks",pod=~"{_OPERATOR_PREFIX}-.*",container!="",image!=""}}[2m])) by (pod))*1000',
+    "vmalert_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"vmalert-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
+    "vmstorage_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"vmstorage-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
+    "vmselect_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"vmselect-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
+    "vminsert_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"vminsert-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
+    "vmagent_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"vmagent-{_VMKS_STACK_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
+    "operator_mem": f'avg(sum(container_memory_working_set_bytes{{namespace="vmks",pod=~"{_OPERATOR_PREFIX}-.*",container!="",image!=""}}) by (pod))/1024/1024',
     "apiserver_rps": "sum(rate(apiserver_request_total[5m]))",
     # Исключаем бакет +Inf — иначе p99 может схлопнуться до наибольшей конечной границы (напр. 60s).
     "apiserver_p99": 'histogram_quantile(0.99, sum(rate(apiserver_request_duration_seconds_bucket{le!="+Inf"}[5m])) by (le))',
