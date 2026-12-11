@@ -103,17 +103,19 @@ vmcluster:
         dedup.minScrapeInterval: 20s
       # Memory: на run 40 000 правил все три vmstorage уходили в OOMKilled (exit 137)
       # при limits 6Gi (working set доходил до ~6.1 GiB). Nodes 16 GiB (allocatable ~14 GiB)
-      # позволяют держать limits 10Gi и requests 6Gi под merge частей и пик ingestion.
+      # позволяют держать limits 12Gi и requests 8Gi под merge частей и пик ingestion.
+      # При 800 app и limits 10Gi working set упирался в ~10.1 GiB — запас нужен
+      # на merge частей и рост числа рядов (~5 млн по app_requests_total).
       # CPU: при насыщении вставки usage упирался в limits 6 (2.1–3.0 ядер по kubectl top),
       # очередь vminsert переполнялась и дропала данные. limits 8 и requests 2 —
       # запас под CPU-bound merge частей.
       resources:
         limits:
           cpu: "8"
-          memory: 10Gi
+          memory: 12Gi
         requests:
           cpu: "2"
-          memory: 6Gi
+          memory: 8Gi
 
     vmselect:
       useDefaultResources: false
@@ -174,15 +176,23 @@ vmcluster:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vminsert
-      # CPU: при limits 500m был rate(container_cpu_cfs_throttled_seconds_total) ~0.08–0.11 с/с;
-      # пиковый rate(usage[1m]) ~0.17 ядра — запас на всплески remote write.
+      # CPU и память: при limits cpu 1 / memory 1Gi на 800 app вставка упиралась
+      # в vm_concurrent_insert_capacity=2. Go 1.25+ выставляет GOMAXPROCS по
+      # cgroup-лимиту CPU (1 → GOMAXPROCS=1), а дефолт -maxConcurrentInserts
+      # равен 2*GOMAXPROCS, то есть 2. Очередь вставки переполнялась:
+      # vm_concurrent_insert_limit_reached_total рос, vmagent и vmalert получали
+      # "context deadline exceeded" и дропали времянки (данные скрейпа пропадали).
+      # Явно задаём maxConcurrentInserts и поднимаем CPU/память под реальную нагрузку.
+      extraArgs:
+        maxConcurrentInserts: "64"
+        insert.maxQueueDuration: "2m"
       resources:
         limits:
-          memory: 1Gi
-          cpu: "1"
+          memory: 4Gi
+          cpu: "4"
         requests:
-          memory: 256Mi
-          cpu: 100m
+          memory: 512Mi
+          cpu: 500m
 
   ingress:
     select:

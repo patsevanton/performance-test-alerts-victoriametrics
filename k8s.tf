@@ -82,11 +82,14 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
 
   scale_policy {
     fixed_scale {
-      # 16 worker nodes по 8 vCPU / 16 ГБ (C1). При 800 app + DaemonSet хватает с запасом:
-      # 16 × 110 = 1760 pod slots против ~850 нужных. Крупнее worker node — vmstorage
-      # (10Gi) и apps не давят друг друга по памяти, а 16 worker nodes смягчают
-      # последствия остановки одной preemptible worker node (~6% мощностей).
-      size = 16 # число worker nodes
+      # 15 worker nodes по 8 vCPU / 16 ГБ (C1). При 800 app + DaemonSet хватает с запасом:
+      # 15 × 110 = 1650 pod slots против ~850 нужных. Крупнее worker node — vmstorage
+      # (10Gi) и apps не давят друг друга по памяти, а worker nodes смягчают
+      # последствия остановки одной preemptible worker node (~7% мощностей).
+      # Было 16: 16-я нода упирается в лимит ядер зоны ru-central1-e
+      # ([RESOURCE_EXHAUSTED] limit on maximum number of cores has exceeded for zone
+      # "ru-central1-e"), поэтому группа сходится на 15 нодах при том же распределении a/d/e.
+      size = 15 # число worker nodes
     }
   }
 
@@ -152,7 +155,7 @@ resource "helm_release" "traefik" {
   name             = "traefik"
   chart            = "traefik"
   repository       = "https://traefik.github.io/charts"
-  version          = "43.0.0"
+  version          = "43.2.0"
   namespace        = "traefik"
   create_namespace = true
 

@@ -30,6 +30,12 @@ resources:
 
 alerts:
   evaluationInterval: "1m"
+  # Число правил группы, оцениваемых параллельно. По умолчанию vmalert оценивает
+  # правила внутри группы последовательно (concurrency=1), из-за чего при 50
+  # правилах в группе цикл оценки выходит за evaluationInterval. 4 — компромисс:
+  # ускоряет цикл в 4 раза и держит число одновременных запросов к vmselect
+  # в пределах лимита search.maxConcurrentRequests.
+  concurrency: 4
   latency:
     enabled: true
     threshold: "0.5"
