@@ -88,16 +88,15 @@ vmcluster:
                 storage: 65Gi
       # Поиск выполняется на vmstorage; дефолт maxConcurrentRequests=2 даёт 429 «couldn't start executing in 10s»
       # при параллельных запросах от vmselect/vmalert (см. также vmselect.extraArgs).
-      # Лимит поднят до 128: на run 40 000 правил предыдущее значение стало узким местом,
-      # vmalert получал массовые 429 «couldn't start executing the request in 60s».
+      # 128 — по замерам на насыщении: при 32 массовая оценка правил получала
+      # 429 «couldn't start executing the request in 60s».
       extraArgs:
         search.maxConcurrentRequests: "128"
         search.maxQueueDuration: "60s"
-        # Ограничиваем размер кэшей долей памяти: при 40 000 правил и ~5 млн рядов
-        # vmstorage упирался в memory limit 12Gi и OOMKilled (exit 137). Кэши
-        # (tsid, indexdb/dataBlocks, metricIDs) занимали около 7 GiB; 40 % вместо
-        # дефолтных 60 % сжимают tsid с 2.9 до 1.9 GiB и оставляют запас под
-        # merge частей и ingestion.
+        # Ограничиваем размер кэшей долей памяти: при 300 приложениях и ~2 млн рядов
+        # кэши (tsid, indexdb/dataBlocks, metricIDs) при дефолтных 60 % от 8Gi
+        # занимают ~4.8 GiB и оставляют мало места под merge частей и ingestion.
+        # 40 % сжимают кэши до ~3.2 GiB.
         memory.allowedPercent: "40"
         # С v1.105.0 лимит вычисляется автоматически и может быть слишком мал при 16 concurrent + 4Gi;
         # фиксируем явно, чтобы запросы вроде topk(5, sum(vmalert_alerts_firing{…}) by(…)) не падали с 422.
@@ -107,32 +106,30 @@ vmcluster:
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         # При изменении scrapeInterval — синхронно менять здесь и в vmselect.extraArgs.
         dedup.minScrapeInterval: 20s
-      # Memory: на run 40 000 правил все три vmstorage уходили в OOMKilled (exit 137)
-      # при limits 6Gi (working set доходил до ~6.1 GiB). Nodes 16 GiB (allocatable ~14 GiB)
-      # позволяют держать limits 12Gi и requests 8Gi под merge частей и пик ingestion.
-      # При 800 app и limits 10Gi working set упирался в ~10.1 GiB — запас нужен
-      # на merge частей и рост числа рядов (~5 млн по app_requests_total).
-      # CPU: при насыщении вставки usage упирался в limits 6 (2.1–3.0 ядер по kubectl top),
-      # очередь vminsert переполнялась и дропала данные. limits 8 и requests 2 —
-      # запас под CPU-bound merge частей.
+      # Memory: на 15 000 правил (300 приложений, ~1.9 млн рядов) working set
+      # доходил до ~5.3 GiB. limits 8Gi с memory.allowedPercent=40 дают ~3.2 GiB
+      # кэшей и запас под merge частей и ingestion. Если появятся OOMKilled —
+      # поднимать лимит/requests первыми среди компонентов стенда.
+      # CPU: на 15 000 правил usage доходил до ~3.3 ядра на Pod; limits 4 —
+      # минимальный запас под CPU-bound merge, при насыщении поднимать до 6–8.
       resources:
         limits:
-          cpu: "8"
-          memory: 12Gi
-        requests:
-          cpu: "2"
+          cpu: "4"
           memory: 8Gi
+        requests:
+          cpu: "1"
+          memory: 4Gi
 
     vmselect:
       useDefaultResources: false
       priorityClassName: vmks-critical
-      # Масштабируем под 40 000 алертов (800 app × 50): на 3 репликах при ~45000 начиналось насыщение
-      # (vm_concurrent_select_limit_reached_total > 0). 6 реплик × 128 concurrent = 768
-      # параллельных select — запас под пик от vmalert (restore ALERTS_FOR_STATE + eval).
-      replicaCount: 6
+      # Целевой профиль — 15 000 правил (300 app × 50). 4 реплики × 128 concurrent
+      # = 512 параллельных select; на 15 000 цикл оценки упирается в этот лимит,
+      # поэтому replicaCount — первый кандидат на увеличение, если цикл > evaluationInterval.
+      replicaCount: 4
       podDisruptionBudget:
-        minAvailable: 4
-      # Раскладываем 6 реплик по зонам a/d/e (vmselect stateless, но запросы
+        minAvailable: 3
+      # Раскладываем 4 реплики по зонам a/d/e (vmselect stateless, но запросы
       # расходятся по всем vmstorage-nodes — изолируем зону на случай отказа).
       topologySpreadConstraints:
         - maxSkew: 1
@@ -143,9 +140,8 @@ vmcluster:
               app.kubernetes.io/name: vmselect
       # При большом числе VMRule vmalert шлёт много запросов (restore ALERTS_FOR_STATE + eval).
       # Дефолт maxConcurrentRequests=2 даёт 429 и "couldn't start executing in 10s".
-      # 128 на реплику: поднимать до 256 пробовали на run 40 000 правил — стало хуже,
-      # запросы vmalert упирались в 5-минутный query timeout (`context deadline exceeded`),
-      # а vmstorage и при 128 работает на пределе (~7.8 ядра из 8).
+      # 128 на реплику: поднимать до 256 пробовали — без запаса CPU на vmstorage
+      # запросы vmalert падают по 5-минутному query timeout (`context deadline exceeded`).
       extraArgs:
         search.maxConcurrentRequests: "128"
         search.maxQueueDuration: "60s"
@@ -159,16 +155,16 @@ vmcluster:
         # Дедупликация (согласовано с vmstorage.extraArgs.dedup.minScrapeInterval).
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         dedup.minScrapeInterval: 20s
-      # 4Gi давало OOMKilled (Exit 137) при тяжёлых параллельных подзапросах vmalert к vmstorage
-      # (sum(increase(vmalert_alerting_rules_errors_total[5m])) without(id) > 0 —
-      # десятки параллельных запросов по каждому app-N держат промежуточные ряды в памяти).
+      # На 15 000 правил usage доходил до ~0.36 ядра и ~1.1 GiB на Pod при шести
+      # репликах; на четырёх нагрузка на Pod выше, поэтому limits 1 CPU / 2Gi —
+      # с запасом ~2x. При 429/timeout первым делом поднимать replicaCount.
       resources:
         limits:
-          cpu: "3"
-          memory: 8Gi
+          cpu: "1"
+          memory: 2Gi
         requests:
-          cpu: 500m
-          memory: 1Gi
+          cpu: 250m
+          memory: 512Mi
     vminsert:
       priorityClassName: vmks-critical
       replicaCount: 2
@@ -183,23 +179,20 @@ vmcluster:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vminsert
-      # CPU и память: при limits cpu 1 / memory 1Gi на 800 app вставка упиралась
-      # в vm_concurrent_insert_capacity=2. Go 1.25+ выставляет GOMAXPROCS по
-      # cgroup-лимиту CPU (1 → GOMAXPROCS=1), а дефолт -maxConcurrentInserts
-      # равен 2*GOMAXPROCS, то есть 2. Очередь вставки переполнялась:
-      # vm_concurrent_insert_limit_reached_total рос, vmagent и vmalert получали
-      # "context deadline exceeded" и дропали времянки (данные скрейпа пропадали).
-      # Явно задаём maxConcurrentInserts и поднимаем CPU/память под реальную нагрузку.
+      # На 15 000 правил usage доходил до ~0.14 ядра и ~0.45 GiB на Pod.
+      # limits 1 CPU / 1Gi дают запас ~2x. Go 1.25+ выставляет GOMAXPROCS по
+      # cgroup-лимиту CPU (1 → GOMAXPROCS=1), поэтому maxConcurrentInserts задан
+      # явно, чтобы очередь вставки не упиралась в дефолтные 2*GOMAXPROCS.
       extraArgs:
         maxConcurrentInserts: "64"
         insert.maxQueueDuration: "2m"
       resources:
         limits:
-          memory: 4Gi
-          cpu: "4"
+          memory: 1Gi
+          cpu: "1"
         requests:
           memory: 512Mi
-          cpu: 500m
+          cpu: 250m
 
   ingress:
     select:
@@ -245,18 +238,17 @@ alertmanager:
             requests:
               storage: 1Gi
 
-    # Memory: 1536Mi давало OOMKilled (Exit 137) — после restart vmalert (2 реплики) доставляет
-    # backlog из ~16k правил (360 VMRule), память Alertmanager растёт скачком
-    # (689Mi → 958Mi за минуту после старта) и упирается в лимит → CrashLoopBackOff
-    # → vmalert получает connection refused по :9093. Поднимаем до 4Gi.
-    # CPU: при лимите ~1 ядро наблюдался CFS throttling (container_cpu_cfs_throttled_seconds_total).
+    # Memory: на прежнем профиле 1536Mi давало OOMKilled (Exit 137) при restart
+    # vmalert с backlog правил. Для 15 000 правил 2Gi — стартовый лимит с запасом,
+    # при росте backlog поднимать.
+    # CPU: 1 ядро — стартовый лимит; при CFS throttling поднимать.
     resources:
       limits:
-        cpu: "2"
-        memory: 4Gi
+        cpu: "1"
+        memory: 2Gi
       requests:
-        cpu: 200m
-        memory: 512Mi
+        cpu: 100m
+        memory: 256Mi
 
 kube-state-metrics:
   # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
@@ -285,18 +277,17 @@ vmalert:
           matchLabels:
             app.kubernetes.io/name: vmalert
 
-    # CPU: по VictoriaMetrics (cadvisor) max_over_time(rate(usage[1m])[30m]) до ~3.35 ядер/под;
-    # при limits 4–5 всё ещё был rate(container_cpu_cfs_throttled_seconds_total) > 0 на нагруженных подах.
-    # limits 6 + requests 4 (было 3): при ~113% от request подняли гарантию под фактическую оценку правил.
-    # Memory: 5Gi давало OOMKilled (Exit 137) — после restart vmalert восстанавливает тысячи состояний
-    # алертов (ExtraAlert0xx restored to state) для сотен app × несколько правил → рост памяти → OOM.
+    # CPU: на 15 000 правил usage доходил до ~1.2 ядра на Pod (concurrency: 1);
+    # с concurrency: 4 запросы идут параллельно, поэтому limits 3 / requests 500m.
+    # Memory: на 15 000 правил ~2.3 GiB; 4Gi — с запасом под восстановление
+    # ALERTS_FOR_STATE после restart. При OOMKilled поднимать до 6–8Gi.
     resources:
       limits:
-        cpu: "6"
-        memory: 8Gi
+        cpu: "3"
+        memory: 4Gi
       requests:
         cpu: 500m
-        memory: 2Gi
+        memory: 1Gi
 
 vmagent:
   spec:
@@ -319,14 +310,13 @@ vmagent:
             app.kubernetes.io/name: vmagent
     extraArgs:
       promscrape.maxScrapeSize: "134217728"
-    # 768Mi давало OOMKilled: kubernetes_sd + сотни/тысячи целей держат метаданные в памяти.
-    # CPU: при насыщении (сотни app, ~2k целей) usage уперся в limits 2 (~1.95 ядер/под),
-    # scrape-таймауты (request canceled while reading body) и переполнение persistent queue.
-    # Поднимаем до 4. Memory: 3Gi → 4Gi под рост SD-метаданных и буферов.
+    # На 15 000 правил usage доходил до ~1.3 ядра и ~0.4 GiB на Pod: основной
+    # вклад — self-scrape vmalert (десятки тысяч рядов). limits 2 CPU / 1Gi —
+    # запас ~1.5–2x. При росте числа целей или размера /metrics поднимать.
     resources:
       limits:
-        cpu: "4"
-        memory: 4Gi
+        cpu: "2"
+        memory: 1Gi
       requests:
         cpu: 250m
         memory: 512Mi
@@ -349,12 +339,13 @@ victoria-metrics-operator:
       labelSelector:
         matchLabels:
           app.kubernetes.io/name: victoria-metrics-operator
-  # Memory: 2Gi давало OOMKilled (Exit 137) — оператор держит in-memory кэш client-go
-  # для ~800 namespace × CRD (15+ контроллеров с worker count: 15 каждый).
+  # Memory: оператор держит in-memory кэш client-go для ~300 namespace × CRD
+  # (15+ контроллеров с worker count: 15 каждый); на 15 000 правил usage ~0.24 GiB.
+  # 1Gi — стартовый лимит, при OOMKilled поднимать.
   resources:
     limits:
-      cpu: "2"
-      memory: 4Gi
+      cpu: "1"
+      memory: 1Gi
     requests:
       cpu: 250m
-      memory: 1Gi
+      memory: 512Mi

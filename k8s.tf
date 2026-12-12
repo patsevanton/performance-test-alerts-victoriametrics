@@ -82,15 +82,14 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
 
   scale_policy {
     fixed_scale {
-      # 14 worker nodes по 8 vCPU / 16 ГБ (C1). При 800 app + DaemonSet хватает с запасом:
-      # 14 × 110 = 1540 pod slots против ~850 нужных. Крупнее worker node — vmstorage
-      # (12Gi) и apps не давят друг друга по памяти, а worker nodes смягчают
-      # последствия остановки одной preemptible worker node (~7% мощностей).
-      # Было 16, затем 15: очередная нода в ru-central1-e упирается в квоту ядер
-      # ([RESOURCE_EXHAUSTED] limit on maximum number of cores has exceeded for zone
-      # "ru-central1-e"). При распределении a/d/e это 5 / 5 / 4 ноды — группа
-      # сходится на 14 нодах, а не висит в PROVISIONING из-за недостижимой 15-й.
-      size = 14 # число worker nodes
+      # 6 worker nodes по 8 vCPU / 16 ГБ (C1). Целевой профиль — 300 приложений
+      # (15 000 правил), это ~350 Pod'ов против 6 × 110 = 660 pod slots.
+      # Меньше узлов — дешевле тестbed; если ресурсов не хватит, это будет видно
+      # по Pending/CPU-throttling и группу можно расширить.
+      # Раскладка по зонам a/d/e — 2 / 2 / 2; при увеличении проверять квоту ядер
+      # (в ru-central1-e она ограничена: [RESOURCE_EXHAUSTED] limit on maximum
+      # number of cores has exceeded for zone "ru-central1-e").
+      size = 6 # число worker nodes
     }
   }
 
