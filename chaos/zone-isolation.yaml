@@ -1,0 +1,100 @@
+# Chaos-сценарий: сетевая изоляция одной зоны доступности.
+#
+# Проверяет поведение vmks при отказе зоны без cordon/drain: на каждом узле
+# выбранной зоны запускается привилегированный Pod с hostNetwork и через
+# iptables отбрасывает INPUT/OUTPUT/FORWARD (петлевой интерфейс остаётся
+# доступен). Через CHAOS_SECONDS правила снимаются локально, без сети.
+#
+# Использование:
+#   kubectl apply -f chaos/zone-isolation.yaml
+#   kubectl logs -f -n default -l app.kubernetes.io/name=zone-isolation -c isolate
+#   # дождаться CHAOS END (или подождать CHAOS_SECONDS + 1 мин) и удалить:
+#   kubectl delete -f chaos/zone-isolation.yaml
+#
+# Важно: удалять DaemonSet раньше, чем отработал таймер, безопасно только
+# благодаря preStop-hook, который снимает правила при завершении Pod'а.
+#
+# Учтите: hostNetwork-изоляция бьёт по всем Pod'ам узла — kubelet не может
+# достучаться до Pod IP, поэтому liveness/readiness-пробы падают и контейнеры
+# перезапускаются. Это ожидаемое поведение сценария, а не ошибка vmks.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zone-isolation-script
+  namespace: default
+data:
+  isolate.sh: |
+    #!/bin/sh
+    set -x
+    # iptables ставим до изоляции: после DROP apk уже не скачает пакет.
+    apk add --no-cache iptables >/dev/null 2>&1 || true
+    iptables -A INPUT -i lo -j ACCEPT
+    iptables -A OUTPUT -o lo -j ACCEPT
+    iptables -A FORWARD -j DROP
+    iptables -A INPUT -j DROP
+    iptables -A OUTPUT -j DROP
+    echo "CHAOS START zone=$CHAOS_ZONE node=$(hostname) ts=$(date -u +%FT%TZ)"
+    sleep "${CHAOS_SECONDS:-180}"
+    # Автовосстановление: снимаем DROP-правила локально, без сети.
+    iptables -D INPUT -j DROP
+    iptables -D OUTPUT -j DROP
+    iptables -D FORWARD -j DROP
+    iptables -D INPUT -i lo -j ACCEPT
+    iptables -D OUTPUT -o lo -j ACCEPT
+    echo "CHAOS END zone=$CHAOS_ZONE node=$(hostname) ts=$(date -u +%FT%TZ)"
+    sleep 3600
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: zone-isolation
+  namespace: default
+  labels:
+    app.kubernetes.io/name: zone-isolation
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: zone-isolation
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: zone-isolation
+    spec:
+      hostNetwork: true
+      hostPID: true
+      tolerations:
+        - operator: Exists
+      nodeSelector:
+        topology.kubernetes.io/zone: ru-central1-e
+      containers:
+        - name: isolate
+          image: alpine:3.20
+          securityContext:
+            privileged: true
+          env:
+            - name: CHAOS_ZONE
+              value: ru-central1-e
+            - name: CHAOS_SECONDS
+              value: "180"
+          command: ["/bin/sh", "/scripts/isolate.sh"]
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - >-
+                    iptables -D INPUT -j DROP 2>/dev/null;
+                    iptables -D OUTPUT -j DROP 2>/dev/null;
+                    iptables -D FORWARD -j DROP 2>/dev/null;
+                    iptables -D INPUT -i lo -j ACCEPT 2>/dev/null;
+                    iptables -D OUTPUT -o lo -j ACCEPT 2>/dev/null;
+                    true
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: zone-isolation-script
+            defaultMode: 0755
