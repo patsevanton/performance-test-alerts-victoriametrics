@@ -1,6 +1,6 @@
 module github.com/patsevanton/performance-test-alerts-victoriametrics/app
 
-go 1.27
+go 1.26.0
 
 require github.com/prometheus/client_golang v1.25.0
 

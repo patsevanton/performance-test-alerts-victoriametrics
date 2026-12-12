@@ -59,7 +59,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 | Terraform providers `hashicorp/helm`, `time`, `local` | 3.3.0, 0.14.2, 2.9.1 | [`versions.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/versions.tf) |
 | Traefik chart | 43.2.0 | [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf) |
 | `victoria-metrics-k8s-stack` | 0.99.1 | команда установки в этом разделе |
-| Go и образ сборки | 1.27, `golang:1.27-trixie` | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod), [`app/Dockerfile`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/Dockerfile) |
+| Go и образ сборки | 1.26, `golang:1.26-trixie` | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod), [`app/Dockerfile`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/Dockerfile) |
 | `prometheus/client_golang` | 1.25.0 | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod) |
 | GitHub Actions | `actions/checkout@v7.0.1`, `docker/login-action@v4.8.0`, `docker/build-push-action@v7.4.0`, `huggingface/semver-release-action@v1.1.1` | [`.github/workflows/docker.yml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/.github/workflows/docker.yml) |
 
