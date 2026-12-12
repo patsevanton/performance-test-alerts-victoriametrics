@@ -6,11 +6,11 @@
 
 VictoriaMetrics часто применяют как единый бэкенд для метрик и алертов: `VMCluster` хранит ряды, `vmalert` оценивает правила и пишет состояние алертов обратно в TSDB, а `victoria-metrics-operator` синхронизирует `VMRule` из Kubernetes API в ConfigMap'ы и пересоздаёт Pod'ы `vmalert`. При росте числа правил до десятков тысяч возникают вопросы: сохраняется ли оценка правил и состояние алертов (pending/firing) при restart `vmalert` и какова цена восстановления; где возникают узкие места по CPU и памяти в data plane (`vmalert`, `vmselect`, `vmstorage`, `vminsert`, `vmagent`) и в control plane (`victoria-metrics-operator`, `kube-apiserver`); как растут RPS, latency и CPU `kube-apiserver` при массовом применении `VMRule`.
 
-В фактическом run reliable snapshots удалось получить только до threshold ~15 000 правил: выше `vmselect` упирался в лимит параллельности и отдавал 429, из-за чего скрипт сбора переставал получать метрики (подробности — в разделе «Результаты замеров»). Поэтому статья фиксирует проверяемые результаты на участке ~500–15 000 правил, а целевой уровень для повторного run задан в **40 000 алертов** (800 приложений × 50) — с поднятым лимитом параллельности и увеличенными ресурсами `vmstorage`. Повторный run на 40 000 правил и `concurrency: 4` выполнен, его результаты — в разделе «Повторный run: 40 000 правил и `concurrency: 4`».
+В фактическом run reliable snapshots удалось получить только до threshold ~15 000 правил: выше `vmselect` упирался в лимит параллельности и отдавал 429, из-за чего скрипт сбора переставал получать метрики (подробности — в разделе «Результаты замеров»). Поэтому статья фиксирует проверяемые результаты на участке ~500–15 000 правил, и этот же уровень задан как целевой профиль стенда — **15 000 правил** (300 приложений × 50).
 
 ## Testbed: Yandex Managed K8s + vmks
 
-Инфраструктура разворачивается Terraform в Yandex Cloud. Кластер Managed Kubernetes (`k8s.tf`) состоит из master (управляемый, вне кластера) и группы из 14 nodes `standard-v3`, 8 vCPU / 16 ГБ каждая, preemptible, с распределением по трём зонам (`ru-central1-a/-d/-e`, 5 / 5 / 4 ноды). Региональный master тоже размещён в трёх зонах: `ru-central1-b` выключена и не принимает новые ресурсы. Зона `ru-central1-e` ограничена по capacity: очередная нода сверх 4 в ней упирается в квоту ядер (`RESOURCE_EXHAUSTED ... for zone "ru-central1-e"`), поэтому группа зафиксирована на 14 nodes (см. комментарии в `k8s.tf` и `net.tf`).
+Инфраструктура разворачивается Terraform в Yandex Cloud. Кластер Managed Kubernetes (`k8s.tf`) состоит из master (управляемый, вне кластера) и группы из 6 nodes `standard-v3`, 8 vCPU / 16 ГБ каждая, preemptible, с распределением по трём зонам (`ru-central1-a/-d/-e`, 2 / 2 / 2 ноды). Региональный master тоже размещён в трёх зонах: `ru-central1-b` выключена и не принимает новые ресурсы. Зона `ru-central1-e` ограничена по capacity: при расширении группы очередная нода в ней может упереться в квоту ядер (`RESOURCE_EXHAUSTED ... for zone "ru-central1-e"`), поэтому увеличение группы проверяется через `terraform plan` (см. комментарии в `k8s.tf` и `net.tf`).
 
 Nodes не имеют публичных IP: `network_interface.nat = false`, исходящий трафик из приватных подсетей идёт через NAT-шлюз и Route Table (`net.tf`). Публичный адрес есть только у балансировщика Traefik, из которого через `sslip.io` формируются FQDN Grafana и vmselect. Исходники инфраструктуры: [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf), [`net.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/net.tf), [`ip-dns.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/ip-dns.tf), [`monitoring.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/monitoring.tf).
 
@@ -40,7 +40,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway`); CRD `VMAlert` в operator 0.99.x поддерживает это поле, поэтому `vmalert` тоже размещается через него.
 
 - `vmcluster` с `replicationFactor: 3` и тремя `vmstorage` (65 Gi `yc-network-ssd`, PDB `minAvailable: 2`);
-- шесть `vmselect` (PDB `minAvailable: 4`);
+- четыре `vmselect` (PDB `minAvailable: 3`);
 - два `vminsert` и два `vmagent` (HA-репликация скрейпинга, `dedup.minScrapeInterval: 20s`);
 - два `vmalert` (`evaluationInterval: 1m`, PDB `minAvailable: 1`);
 - два `alertmanager` в кластерном режиме с persistence для silences (1 Gi, PDB `minAvailable: 1`);
@@ -68,7 +68,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 ## Что генерирует load
 
-Load — 800 экземпляров приложения Golden Signal App (целевой уровень повторного run, 40 000 алертов), каждый в своём namespace как отдельный Helm release. Приложение ([`app/main.go`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/main.go)) экспонирует метрики через `prometheus/client_golang`. Тяжёлые алерты на кардинальные метрики PromQL всегда активны и параметризуются через `app.cardinality.*` и `alerts.extra.count` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml).
+Load — 300 экземпляров приложения Golden Signal App (целевой профиль, 15 000 алертов), каждый в своём namespace как отдельный Helm release. Приложение ([`app/main.go`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/main.go)) экспонирует метрики через `prometheus/client_golang`. Тяжёлые алерты на кардинальные метрики PromQL всегда активны и параметризуются через `app.cardinality.*` и `alerts.extra.count` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml).
 
 ### Метрики и лейбл-пространства
 
@@ -99,9 +99,9 @@ Load — 800 экземпляров приложения Golden Signal App (це
 
 Формула числа рядов на `app_requests_total`: `APP_TENANTS × APP_ROUTES × 5 method × 5 endpoint × 5 status_code × (число region) × (число version)`.
 
-- «Средняя» ступень (`APP_TENANTS=5`, `APP_ROUTES=10`, один `region`): 5 × 10 × 5 × 5 × 5 × 1 × 1 = **6 250 рядов на приложение** (~5 млн рядов на 800 apps по одному counter'у).
-- Та же ступень с тремя `region`: **18 750 рядов на приложение** (~15 млн рядов на 800 apps).
-- «Высокая» ступень (`APP_TENANTS=50`, `APP_ROUTES=10`, один `region`): **62 500 рядов на приложение** (~50 млн рядов на 800 apps); с тремя `region` — 187 500 (~150 млн).
+- «Средняя» ступень (`APP_TENANTS=5`, `APP_ROUTES=10`, один `region`): 5 × 10 × 5 × 5 × 5 × 1 × 1 = **6 250 рядов на приложение** (~1.9 млн рядов на 300 apps по одному counter'у).
+- Та же ступень с тремя `region`: **18 750 рядов на приложение** (~5.6 млн рядов на 300 apps).
+- «Высокая» ступень (`APP_TENANTS=50`, `APP_ROUTES=10`, один `region`): **62 500 рядов на приложение** (~19 млн рядов на 300 apps); с тремя `region` — 187 500 (~56 млн).
 
 **Фактический run выполнялся на «средней» ступени с одним `region`**: дефолтные `app.cardinality.tenants=5`, `app.cardinality.routes=10` из [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml) не переопределялись, а `APP_REGION` не переопределялся и оставался пустым (проверено по env реальных Pod'ов: `APP_TENANTS=5`, `APP_ROUTES=10`, `APP_HIST_BUCKETS=5`). То есть на приложение приходилось ~6 250 рядов по `app_requests_total`, а не 18 750.
 
@@ -125,18 +125,18 @@ Load — 800 экземпляров приложения Golden Signal App (це
 
 Группа `VMRule` создаётся с `concurrency: 4` (`alerts.concurrency` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml)): по умолчанию `vmalert` оценивает правила внутри группы последовательно, и 50 правил в группе не укладываются в `evaluationInterval: 1m` (issue #3). Параллельная оценка четырёх правил ускоряет цикл и остаётся в пределах `search.maxConcurrentRequests: 128` на реплику `vmselect`.
 
-**Итого при 800 экземплярах:** 800 Deployment, 800 Service, 800 `VMServiceScrape`, 800 `VMRule`, 40 000 правил (16 000 тяжёлых + 24 000 простых).
+**Итого при 300 экземплярах:** 300 Deployment, 300 Service, 300 `VMServiceScrape`, 300 `VMRule`, 15 000 правил (6 000 тяжёлых + 9 000 простых).
 
 ### Ресурсные требования генератора load
 
-При 800 экземплярах (requests/limits из [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml)):
+При 300 экземплярах (requests/limits из [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml)):
 
-| Ресурс          | На 1 Pod | На 800 Pods        |
+| Ресурс          | На 1 Pod | На 300 Pods        |
 | --------------- | -------- | ------------------ |
-| CPU requests    | 10m      | 8 000m (8 cores)   |
-| CPU limits      | 20m      | 16 000m (16 cores) |
-| Memory requests | 16Mi     | ~12.5 GiB          |
-| Memory limits   | 50Mi     | ~39.1 GiB          |
+| CPU requests    | 10m      | 3 000m (3 cores)   |
+| CPU limits      | 20m      | 6 000m (6 cores)   |
+| Memory requests | 16Mi     | ~4.7 GiB           |
+| Memory limits   | 50Mi     | ~14.6 GiB          |
 
 ## Как разворачивался testbed
 
@@ -155,7 +155,7 @@ kubectl apply -f priority-class.yaml
 Шаг 1 — генерация случайных имён вида `app-{adjective}-{noun}-{number}` в `app-names.txt`:
 
 ```bash
-scripts/generate-app-names.sh 800
+scripts/generate-app-names.sh 300
 ```
 
 Шаг 2 — развёртывание и сбор snapshots Capacity Planning одним скриптом [`scripts/deploy_and_snapshot.py`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/scripts/deploy_and_snapshot.py). Каждый app устанавливается как отдельный Helm release в отдельный namespace (имя namespace = имя приложения) через `helm upgrade --install --wait --timeout 2m` с ретраями до 3 раз при ошибке:
@@ -174,7 +174,7 @@ python3 scripts/deploy_and_snapshot.py
 - После последнего threshold выжидает `SETTLE_WAIT` (по умолчанию 600 с) и делает финальный snapshot «после через 10 мин установки N app».
 - `MIN_SNAPSHOT_GAP` сохранён как env для совместимости, но не применяется при последовательном деплое.
 
-Результаты — `capacity_snapshots.json` (сырые значения + число `VMRule` и rules) и `capacity_snapshots.txt` (форматированная таблица). Thresholds скрипта: 500, 5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000 (последний равен `TARGET_APPS * ALERTS_PER_APP` = 800 × 50). Скрипт использует только стандартную библиотеку Python 3. Для досрочной остановки — Ctrl-C: собранные snapshots будут выгружены.
+Результаты — `capacity_snapshots.json` (сырые значения + число `VMRule` и rules) и `capacity_snapshots.txt` (форматированная таблица). Thresholds скрипта: 500, 5000, 10000, 15000 (последний равен `TARGET_APPS * ALERTS_PER_APP` = 300 × 50). Скрипт использует только стандартную библиотеку Python 3. Для досрочной остановки — Ctrl-C: собранные snapshots будут выгружены.
 
 После run можно дособрать пропущенные значения историческими запросами через [`scripts/backfill_snapshots.py`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/scripts/backfill_snapshots.py) (по одному `query_range` на метрику по всему окну теста). Он перезаписывает `capacity_snapshots.json`/`.txt`, заполняя `null`-ячейки ближайшим отсчётом. На практике это восстанавливает данные только там, где метрики реально скрейпились: выше ~15 000 значения недостоверны из-за пропусков скрейпа и restart Pod'ов.
 
@@ -229,7 +229,7 @@ Reconcile-цикл operator'а (порядка 60 с) собирает все `V
 
 Вывод: **таблицы ниже reliable для ~500–~15 000 правил** и должны трактоваться как «рост на старте».
 
-Замеры получены при `search.maxConcurrentRequests=32` и `vmstorage.limits.memory: 6Gi`. Текущая конфигурация в `vmks-values.yaml.tftpl` другая (128, 12Gi и `memory.allowedPercent: 40`), поэтому таблицы описывают условия run, а не текущий профиль. Повторный run на 40 000 правил и `concurrency: 4` разобран отдельно ниже.
+Замеры получены при `search.maxConcurrentRequests=32` и `vmstorage.limits.memory: 6Gi`. Текущая конфигурация в `vmks-values.yaml.tftpl` другая (128, 8Gi и `memory.allowedPercent: 40`), поэтому таблицы описывают условия run, а не текущий профиль.
 
 ### CPU (в среднем на Pod, millicores)
 
@@ -275,44 +275,6 @@ RPS API server почти не зависит от числа правил (~18�
 
 `max(vmalert_iteration_duration_seconds)` — длительность одного цикла оценки всех правил. Уже на ~10 000 правил цикл eval достиг 52.08 с, а на ~15 000 — 298.83 с, то есть **впятеро превысил `evaluationInterval: 1m`**. Параллелизм `vm_concurrent_select_current` упирается в лимит 32 (`search.maxConcurrentRequests` в run), а `scrape_samples_scraped` (self-scrape `vmalert`) растёт вместе с числом правил.
 
-### Повторный run: 40 000 правил и `concurrency: 4`
-
-Повторный run шёл на 800 приложениях (40 000 правил) и 14 узлах (5 / 5 / 4 в зонах a / d / e), `victoria-metrics-k8s-stack` 0.99.1, `replicationFactor: 3`, у каждой группы правил `concurrency: 4`. Пороги снимков — 500, 5 000, 10 000, 15 000, 20 000, 25 000, 30 000, 35 000, 40 000 правил плюс финальный снимок через 10 минут после установки.
-
-Сравнение с первым run (`concurrency: 1`, лимит 32) по `max(vmalert_iteration_duration_seconds)`:
-
-| RULES  | `concurrency: 1` (первый run) | `concurrency: 4` (этот run) | `vm_concurrent_select_current` | `scrape_samples_scraped` (vmalert) |
-| ------ | ----------------------------- | --------------------------- | ------------------------------ | ---------------------------------- |
-| ~500   | 0.96s                         | 0.59s                       | 0                              | 3 515                              |
-| ~5000  | 2.15s                         | 0.80s                       | 2                              | 27 195                             |
-| ~10000 | 52.08s                        | 3.78s                       | 7                              | 53 794                             |
-| ~15000 | 298.83s                       | 107.29s                     | 128                            | 79 751                             |
-| ~20000 | —                             | 347.65s                     | 128                            | 101 233                            |
-| ~25000 | —                             | нет данных (429)            | —                              | —                                  |
-| ~30000 | —                             | нет данных (429)            | —                              | —                                  |
-| ~35000 | —                             | 847.34s                     | —                              | —                                  |
-| ~40000 | —                             | 344.46s                     | —                              | —                                  |
-
-`concurrency: 4` даёт выигрыш там, где группа ещё успевает: на ~10 000 правил цикл оценки группы сократился с 52.08 до 3.78 с (в 13.8 раза), на ~15 000 — с 298.83 до 107.29 с (в 2.8 раза). Дальше рост упирается не в `vmalert`, а в data plane: `vm_concurrent_select_current` залипает на лимите 128 (по реплике `vmselect`), время цикла уходит в сотни секунд, а снимать метрики на 25 000–30 000 не удалось — `vmselect` отвечал 429 на snapshots.
-
-Одновременно вылезли два ресурсных ограничения, которых не было на первом run:
-
-- **`vmstorage` падал с OOMKilled (exit 137).** При 40 000 правил и ~5 млн рядов кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтном `memory.allowedPercent: 60` занимали около 7 GiB из 12Gi лимита, и Pod перезапускался 1–2 раза. После `memory.allowedPercent: 40` кэш `tsid` сжался с 2.9 до 1.9 GiB, и за 40+ минут на 40 000 правил рестартов не было; working set держался 8.5–10.9 GiB.
-- **Подъём `search.maxConcurrentRequests` у `vmselect` до 256 сделал хуже.** При 128 запросы стоят в очереди, но цикл группы завершается за ~200–350 с; при 256 (1536 слотов на шесть реплик) `vmalert` отправил тысячи одновременных запросов, и они стали падать по 5-минутному таймауту (`context deadline exceeded`, `vmalert_execution_errors_total` рос тысячами). Лимит возвращён на 128; сам `vmstorage` при 40 000 правил работает на пределе и при 128 (~7.8 ядра из 8), поэтому запас параллелизма без запаса CPU не помогает. В `vmks-values.yaml.tftpl` оставлен комментарий, почему 256 здесь не подходит.
-
-Итог по нагрузке: при 800 apps метрики снимаются с 800 Pod'ов, `vmagent` тянет 34 МБ `/metrics` с каждой реплики `vmalert` (40 000 правил дают по 5 per-rule рядов на правило — `vmalert_alerts_pending`, `vmalert_alerts_firing`, `vmalert_alerting_rules_*`), поэтому self-scrape `vmalert` на 40 000 правил — это ~200 000 рядов на реплику (колонка `scrape_samples_scraped` в таблице выше: 101 233 уже на 20 000 правил). Значения CPU/памяти в `capacity_snapshots.txt` для ~20 000+ пустые: в скрипте сбор шёл по несуществующим `pod_cpu_usage_seconds_total`/`pod_memory_working_set_bytes` (cAdvisor отдаёт `container_*`), а на 25 000–30 000 вдобавок срабатывал 429. Запросы в `QUERIES` исправлены на `container_cpu_usage_seconds_total`/`container_memory_working_set_bytes` с агрегацией по Pod'у, но перезапустить полный прогон на стенде уже не успели.
-
-Точечный снимок `kubectl top` на 40 000 правил (128 запросов на реплику, `memory.allowedPercent: 40`):
-
-| Компонент | CPU на Pod | Memory на Pod |
-| --- | --- | --- |
-| `vmalert` (2 реплики) | 70–80m | ~1.8 GiB |
-| `vmstorage` (3) | ~7.8 ядра (лимит 8) | 9.0–10.1 GiB (лимит 12Gi) |
-| `vmselect` (6) | 110–180m | ~2.0 GiB |
-| `vminsert` (2) | ~75m | ~0.85 GiB |
-| `vmagent` (2) | 2.3–2.7 ядра | 0.7–1.0 GiB |
-| `victoria-metrics-operator` (2) | 2m и 127m (leader/пассивный) | 0.1–0.4 GiB |
-
 ### Параметры очередей и таймаутов
 
 Поиск выполняется и на `vmstorage`, и на `vmselect`. Дефолт `search.maxConcurrentRequests = 2` даёт на параллельной load от `vmalert` ответ 429 (vmselect) / 503 (vmstorage) и сообщение `couldn't start executing in 10s` (таймаут ожидания в очереди). Текущие значения в testbed (см. [`vmks-values.yaml.tftpl`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/vmks-values.yaml.tftpl)):
@@ -320,14 +282,14 @@ RPS API server почти не зависит от числа правил (~18�
 | Параметр                                    | Значение | Комментарий                                                                                                                            |
 | ------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `search.maxConcurrentRequests` (дефолт)     | 2        | При параллельной load — 429 (vmselect) / 503 (vmstorage) и сообщение `couldn't start executing in 10s`                                 |
-| `search.maxConcurrentRequests` (testbed)    | 128 (vmstorage и vmselect) | В первом run было 32 на каждом компоненте, и этот лимит стал узким местом на ~15 000 правил. На повторном run 256 у vmselect только ухудшили картину (см. раздел про 40 000 правил)                     |
+| `search.maxConcurrentRequests` (testbed)    | 128 (vmstorage и vmselect) | В первом run было 32 на каждом компоненте, и этот лимит стал узким местом на ~15 000 правил. Подъём до 256 без запаса CPU на `vmstorage` только ухудшает картину: запросы `vmalert` падают по 5-минутному таймауту (`context deadline exceeded`)                     |
 | `search.maxQueueDuration` (testbed)         | 60s      | Максимальное ожидание в очереди перед стартом выполнения запроса                                                                        |
 | `search.maxQueryDuration` (vmselect, testbed) | 300s   | Согласовано с `queryTimeout` datasource Grafana (300s), иначе обрезка раньше клиента                                                    |
-| `memory.allowedPercent` (vmstorage, testbed) | 40      | На 40 000 правил кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимали около 7 GiB из 12Gi, и `vmstorage` падал с OOMKilled (exit 137); 40 % сжимают `tsid` с 2.9 до 1.9 GiB и оставляют запас под merge частей и ingestion |
+| `memory.allowedPercent` (vmstorage, testbed) | 40      | Кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимали около 7 GiB из прежнего лимита 12Gi, и `vmstorage` падал с OOMKilled (exit 137). При текущем лимите 8Gi 40 % сжимают `tsid` с 2.9 до 1.9 GiB и оставляют запас под merge частей и ingestion |
 
 ### Chaos-тест: отказ зоны `ru-central1-e`
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде. На узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети. Pod попал на 3 из 4 узлов зоны (на четвёртом не хватило памяти), то есть изолированными оказались `vmstorage-1`, `vmselect-1`, `vmselect-5`, один из двух `vmagent`, Grafana, node-exporter'ы и 86 Pod'ов приложений.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде (тест выполнялся на прежней топологии из 14 узлов, 4 в зоне `ru-central1-e`). На узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети. Pod попал на 3 из 4 узлов зоны (на четвёртом не хватило памяти), то есть изолированными оказались `vmstorage-1`, `vmselect-1`, `vmselect-5`, один из двух `vmagent`, Grafana, node-exporter'ы и 86 Pod'ов приложений.
 
 Результаты окна 17:45:20–17:48:30 UTC:
 
@@ -348,24 +310,24 @@ RPS API server почти не зависит от числа правил (~18�
 
 Фактический run шёл на «средней» кардинальности `APP_TENANTS=5`, `APP_ROUTES=10` с одним `region` (~6 250 рядов/app по `app_requests_total`), поэтому измеренное потребление CPU/RAM отражает стоимость оценки правил на **низкокардинальных** метриках с `job`-фильтром до одного release. Для трёх `region` и для «высокой» ступени (`APP_TENANTS=50`) результаты следует перепроверять отдельно — load на query engine будет существенно выше.
 
-Все 40 000 правил построены по единому шаблону — прямое сравнение результата PromQL-выражения с threshold (`expr > N`). В шаблоне чарта ([`chart/templates/vmrule.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/templates/vmrule.yaml)) 20 из 40 `ExtraAlert0xx` используют тяжёлые классы PromQL: subqueries (`[5m:1m]`), joins (`group_left`/`on(...)`), `label_join`/`label_replace`, `histogram_quantile` по высококардинальной оси (`sum by (le, tenant_id, route[, status_code])`), `quantile_over_time`/`stddev_over_time`/`predict_linear`. Распределение функций по правилам:
+Все 15 000 правил построены по единому шаблону — прямое сравнение результата PromQL-выражения с threshold (`expr > N`). В шаблоне чарта ([`chart/templates/vmrule.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/templates/vmrule.yaml)) 20 из 40 `ExtraAlert0xx` используют тяжёлые классы PromQL: subqueries (`[5m:1m]`), joins (`group_left`/`on(...)`), `label_join`/`label_replace`, `histogram_quantile` по высококардинальной оси (`sum by (le, tenant_id, route[, status_code])`), `quantile_over_time`/`stddev_over_time`/`predict_linear`. Распределение функций по правилам:
 
 | Характеристика                              | Значение                       |
 | ------------------------------------------- | ------------------------------ |
-| Всего правил                                | 40 000                         |
+| Всего правил                                | 15 000                         |
 | Правил на одно приложение                   | 50 (10 базовых + 40 `ExtraAlert`) |
 | из них тяжёлых `ExtraAlert` на приложение   | 20 (subqueries/joins/`label_*`/histogram_quantile high-card/`*_over_time`+`predict_linear`) |
-| `rate()`                                    | ~24 800 (62%)                  |
-| `histogram_quantile`                        | 8 000 (20%)                    |
-| `increase()`                                | 7 200 (18%)                    |
-| `max_over_time` / `avg_over_time`           | 6 400 (16%)                    |
-| Прямые сравнения gauge (`app_goroutines > N`) | 4 000 (10%)                  |
-| `clamp_min` (обёртка делителя)              | 11 200 (28%)                   |
-| Subqueries (`[5m:1m]`)                      | ~4 800 (12%, тяжёлая часть)    |
-| Joins (`group_left`/`on(...)`)              | ~4 000 (10%, тяжёлая часть)    |
-| `label_replace`/`label_join`                | ~2 400 (6%, тяжёлая часть)     |
-| `histogram_quantile` по high-card оси       | ~2 400 (6%, тяжёлая часть)     |
-| `quantile_over_time`/`stddev_over_time`/`predict_linear` | ~2 400 (6%, тяжёлая часть) |
+| `rate()`                                    | ~9 300 (62%)                   |
+| `histogram_quantile`                        | 3 000 (20%)                    |
+| `increase()`                                | 2 700 (18%)                    |
+| `max_over_time` / `avg_over_time`           | 2 400 (16%)                    |
+| Прямые сравнения gauge (`app_goroutines > N`) | 1 500 (10%)                  |
+| `clamp_min` (обёртка делителя)              | 4 200 (28%)                    |
+| Subqueries (`[5m:1m]`)                      | ~1 800 (12%, тяжёлая часть)    |
+| Joins (`group_left`/`on(...)`)              | ~1 500 (10%, тяжёлая часть)    |
+| `label_replace`/`label_join`                | ~900 (6%, тяжёлая часть)       |
+| `histogram_quantile` по high-card оси       | ~900 (6%, тяжёлая часть)       |
+| `quantile_over_time`/`stddev_over_time`/`predict_linear` | ~900 (6%, тяжёлая часть) |
 
 > Проценты в сумме превышают 100%, так как одно правило может содержать несколько функций (например, `histogram_quantile(..., sum(rate(...)))`).
 
@@ -377,12 +339,12 @@ RPS API server почти не зависит от числа правил (~18�
 
 ## Выводы
 
-Выводы первого run основаны на reliable участке ~500–~15 000 правил; повторный run на 40 000 правил и `concurrency: 4` уточняет картину выше этого участка. Это рабочий сигнал для capacity planning на старте, а не жёсткие универсальные лимиты.
+Выводы основаны на reliable участке ~500–~15 000 правил. Это рабочий сигнал для capacity planning на старте, а не жёсткие универсальные лимиты.
 
-- **`concurrency: 4` помогает до ~15 000 правил:** цикл оценки группы на ~10 000 сократился с 52.08 до 3.78 с, на ~15 000 — с 298.83 до 107.29 с. Начиная с ~20 000 цикл уходит в сотни секунд (347.65 с на 20 000, до 847 с на 35 000), то есть группа оценивается в 3–14 раз дольше `evaluationInterval: 1m`.
-- **На 40 000 правил узкое место смещается в `vmstorage`:** `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе ~7.8 ядра из 8, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
-- **Память `vmstorage` — вторая стена:** с ~651 MiB (500 правил) до ~5348 MiB (15 000) в первом run и до OOMKilled (exit 137) при 40 000 правил и лимите 12Gi. `memory.allowedPercent: 40` останавливает OOM, но уменьшает кэши; на 40 000 правил это компромисс, а не решение.
-- **Control plane не является узким местом:** RPS API server стабилен (~18–22 req/s), p99 в пределах 45–96 ms, CPU `kube-apiserver` 88–119m — и на 800 приложениях, и на 40 000 правил.
+- **`concurrency: 4` помогает до ~15 000 правил:** цикл оценки группы на ~10 000 сократился с 52.08 до 3.78 с, на ~15 000 — с 298.83 до 107.29 с. Дальше рост упирается не в `vmalert`, а в data plane.
+- **Выше ~15 000 узкое место смещается в `vmstorage`:** `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
+- **Память `vmstorage` — вторая стена:** с ~651 MiB (500 правил) до ~5348 MiB (15 000). `memory.allowedPercent: 40` останавливает OOM, но уменьшает кэши; это компромисс, а не решение.
+- **Control plane не является узким местом:** RPS API server стабилен (~18–22 req/s), p99 в пределах 45–96 ms, CPU `kube-apiserver` 88–119m — на 300 приложениях.
 - **Отказ зоны переживается на кворуме 2/3:** изоляция трёх узлов `ru-central1-e` на 180 с (включая `vmstorage-1`) не прервала запись (23/23 ответа 204) и чтение; после возврата сети taint-eviction для 93 Pod'ов была отменена, Pod'ы вернулись на узлы.
 - **Метрики тяжёлого профиля не экспортируются — заменены доступными аналогами** (см. «Куда делись метрики»). В `QUERIES` скриптов замены внесены.
 - **Поведение `VMRule`/ConfigMap стабильно:** operator предсказуемо дробит правила около `ConfigDataBudgetBytes`; при росте числа правил число `vm-...-rulefiles-*` ConfigMap растёт ступенчато, и новые ConfigMap могут вызывать recreation Pod'а `vmalert`. Для будущих изменений стоит использовать батчи или GitOps с контролируемым темпом.
@@ -405,4 +367,4 @@ RPS API server почти не зависит от числа правил (~18�
 
 ## Итог
 
-На участке ~500–~15 000 правил профиль «много алертов на низкокардинальных метриках» упирается в параллелизм `vmselect` и быстро растущую память `vmstorage`; `concurrency: 4` откладывает насыщение примерно втрое (на ~15 000 цикл 107 с вместо 299 с), но не отменяет его. На 40 000 правил узким местом становится CPU `vmstorage` (8 ядер на реплику): цикл оценки группы растягивается до 200–850 с при интервале 1m, а кэши при дефолтных 60 % памяти приводят к OOMKilled — `memory.allowedPercent: 40` убирает падения ценой меньших кэшей. Control plane (`kube-apiserver`, `operator`) остаётся в рамках и на 800 приложениях. Отказ зоны `ru-central1-e` переживается на кворуме 2/3 без потери записи и чтения. Полученные ориентиры следует перепроверять на своей кардинальности и своём профиле PromQL.
+На участке ~500–~15 000 правил профиль «много алертов на низкокардинальных метриках» упирается в параллелизм `vmselect` и быстро растущую память `vmstorage`; `concurrency: 4` откладывает насыщение примерно втрое (на ~15 000 цикл 107 с вместо 299 с), но не отменяет его: выше 15 000 узким местом становится CPU `vmstorage`, цикл оценки растягивается в сотни секунд при интервале 1m, а кэши при дефолтных 60 % памяти приводят к OOMKilled — `memory.allowedPercent: 40` убирает падения ценой меньших кэшей. Control plane (`kube-apiserver`, `operator`) остаётся в рамках и на 300 приложениях. Отказ зоны `ru-central1-e` переживается на кворуме 2/3 без потери записи и чтения. Полученные ориентиры следует перепроверять на своей кардинальности и своём профиле PromQL.

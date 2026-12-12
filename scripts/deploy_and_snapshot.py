@@ -32,9 +32,9 @@
   BASE_ALERTS_COUNT  по умолчанию 10  — базовых алертов на приложение
   EXTRA_ALERTS_COUNT по умолчанию ALERTS_PER_APP - BASE_ALERTS_COUNT
   START_INDEX        по умолчанию 1   — индекс первого app в app-names.txt
-  TARGET_APPS        по умолчанию 800  — число разворачиваемых приложений
-                     (800 × 50 = 40 000 алертов — целевой уровень из TODO,
-                     выше которого vmselect упирался в 429)
+  TARGET_APPS        по умолчанию 300  — число разворачиваемых приложений
+                     (300 × 50 = 15 000 алертов — целевой уровень из TODO;
+                     выше начинается деградация цикла оценки на текущем стенде)
   APP_TENANTS/APP_ROUTES/APP_HIST_BUCKETS/APP_REGION/APP_VERSION —
                      cardinality-параметры (передаются в Helm только при явном задании)
 
@@ -91,7 +91,7 @@ BASE_ALERTS_COUNT = int(os.environ.get("BASE_ALERTS_COUNT", "10"))
 EXTRA_ALERTS_COUNT = int(os.environ.get(
     "EXTRA_ALERTS_COUNT", str(ALERTS_PER_APP - BASE_ALERTS_COUNT)))
 START_INDEX = int(os.environ.get("START_INDEX", "1"))
-TARGET_APPS = int(os.environ.get("TARGET_APPS", "800"))
+TARGET_APPS = int(os.environ.get("TARGET_APPS", "300"))
 
 # Кардинальность метрик генератора (PLAN-high-cardinality.md, этап 3).
 # Передаются в Helm как app.cardinality.* только при явном задании через env.
@@ -151,8 +151,8 @@ BASE = _resolve_base()
 # Пороги количества rules, при достижении которых фиксируется снимок.
 # Последний порог равен ожидаемому максимуму алертов (TARGET_APPS*ALERTS_PER_APP),
 # чтобы скрипт продолжал сбор до фактического завершения deploys всех приложений.
-# Целевой максимум — 40 000 (800 app × 50), см. TODO.
-TARGETS = [500, 5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000]
+# Целевой максимум — 15 000 (300 app × 50), см. TODO.
+TARGETS = [500, 5000, 10000, 15000]
 
 # Префиксы имён подов и job'ов компонент vmks для подстановки в PromQL.
 _VMKS_STACK_PREFIX = f"{RELEASE_NAME}-victoria-metrics-k8s-stack"
