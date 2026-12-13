@@ -122,12 +122,15 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
     }
 
     resources {
-      # 8 vCPU / 16 ГБ на worker node (C1). На 8 ГБ allocatable ~5.76 GiB, из-за чего
-      # vmstorage не помещался по памяти и вытеснялся по memory pressure, а vminsert
-      # терял запись. На 16 ГБ allocatable ~14 GiB — vmstorage (limit 10Gi) и apps
-      # влезают с запасом. vCPU удвоены под CPU-bound профиль vmstorage/vmalert.
+      # 8 vCPU / 32 ГБ на worker node (C1). На 16 ГБ allocatable ~13.2 GiB, а профиль
+      # 300 приложений × 50 правил требует 46–54 ГБ рабочих set под vmstorage и
+      # vmselect на шесть узлов (по одному vmstorage и vmselect на узел) плюс ~2 ГБ
+      # на app-Pod'ы и системные DaemonSet'ы: узел уходил за 100 % памяти, kubelet
+      # вытеснял vmselect, traefik и app-Pod'ы (Evicted «The node was low on
+      # resource: memory»), и кластер терял то мониторинг, то ingress.
+      # 32 ГБ дают ~29 GiB allocatable и запас ~2x к наблюдаемому потреблению.
       cores  = 8  # vCPU
-      memory = 16 # ГБ
+      memory = 32 # ГБ
     }
 
     boot_disk {

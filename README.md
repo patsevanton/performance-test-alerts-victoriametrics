@@ -46,14 +46,14 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него.
 
-- `vmcluster` с `replicationFactor: 3` и тремя `vmstorage` (65 Gi `yc-network-ssd`, PDB `minAvailable: 2`);
-- четыре `vmselect` (PDB `minAvailable: 3`);
+- `vmcluster` с `replicationFactor: 3` и шестью `vmstorage` — по одному на узел (65 Gi `yc-network-ssd`, PDB `minAvailable: 4`, limits 8 CPU / 8Gi);
+- шесть `vmselect` (PDB `minAvailable: 4`, limits 4 CPU / 4Gi);
 - два `vminsert` и два `vmagent` (HA-репликация скрейпинга, `dedup.minScrapeInterval: 20s`);
 - два `vmalert` (`evaluationInterval: 1m`, PDB `minAvailable: 1`);
 - два `alertmanager` в кластерном режиме с persistence для silences (1 Gi, PDB `minAvailable: 1`);
 - два `victoria-metrics-operator` с leader election (PDB `minAvailable: 1`).
 
-`replicationFactor: 3` при трёх `vmstorage` в разных зонах означает, что потеря одной зоны оставляет кворум записи 2/3. Потеря двух зон кворум не оставляет. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переедет в другую зону до её восстановления, и кластер продолжит работать на кворуме 2/3.
+`replicationFactor: 3` при трёх `vmstorage` означает, что шардирования нет: каждая серия пишется на все три узла, и ёмкость записи равна ёмкости одного узла. На профиле 15 000 правил (300 приложений) это упиралось в CPU: ~6.5 млн активных серий на узел, 57 % строк вставлялись медленно (`vm_slow_row_inserts_total`), merge не успевал, очередь `vmagent` переполнялась и данные терялись. Поэтому `vmstorage` шесть при том же `replicationFactor: 3`: серии делятся на шесть узлов, на каждый приходится ~половина записи (после масштабирования — ~116k samples/s и ~0.1 % медленных вставок). Потеря одной зоны (два узла) оставляет 4/6 узлов и кворум записи 2/3. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переедет в другую зону до её восстановления.
 
 ### Версии компонентов
 

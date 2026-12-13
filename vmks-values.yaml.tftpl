@@ -51,10 +51,15 @@ vmcluster:
   enabled: true
   spec:
     # replicationFactor — число копий каждой точки при записи (не число vmstorage).
-    # Здесь RF=3 и N=3 vmstorage: каждая точка пишется на 3 vmstorage-node,
-    # потеря 1 vmstorage-node оставляет кворум записи 2/3 — данные доступны
-    # и продолжают писаться. Потеря 2 vmstorage-nodes = потеря кворума и данных.
-    # Компромисс: +объём хранения (каждая точка хранится в RF копиях).
+    # При N=3 vmstorage и RF=3 шардирования нет: каждая серия пишется на все три
+    # node, то есть на кластер приходится 300 % записи, а ёмкость записи равна
+    # ёмкости одного node. Замер на 15 000 правил (300 app): ~6.5 млн активных
+    # серий на node, ~360k samples/s, 57 % строк вставлялись «медленно»
+    # (vm_slow_row_inserts_total), merge не успевал, очередь vmagent упиралась
+    # в лимит и данные терялись.
+    # Поэтому N=6 vmstorage при RF=3: серии делятся на 6 node, на каждый
+    # приходится ~половина записи и ~половина диска, а потеря одной зоны
+    # (2 node) оставляет 4/6 node и кворум записи 2/3.
     replicationFactor: 3
 
     vmstorage:
@@ -62,12 +67,19 @@ vmcluster:
       useDefaultResources: false
       # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
       priorityClassName: vmks-critical
-      replicaCount: 3
+      replicaCount: 6
       podDisruptionBudget:
-        minAvailable: 2
-      # Раскладываем 3 реплики по зонам a/d/e: потеря одной зоны оставляет
-      # кворум записи 2/3 при replicationFactor: 3.
+        # RF=3 и 6 node: переживаем потерю 2 node (одна зона) без потери кворума.
+        minAvailable: 4
+      # 6 реплик по 6 узлам: по одной на узел (тогда 8 vCPU узла целиком
+      # достаются vmstorage), по 2 в каждой зоне a/d/e.
       topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmstorage
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: ScheduleAnyway
@@ -96,7 +108,9 @@ vmcluster:
         # Ограничиваем размер кэшей долей памяти: при 300 приложениях и ~2 млн рядов
         # кэши (tsid, indexdb/dataBlocks, metricIDs) при дефолтных 60 % от 8Gi
         # занимают ~4.8 GiB и оставляют мало места под merge частей и ingestion.
-        # 40 % сжимают кэши до ~3.2 GiB.
+        # 40 % сжимают кэши до ~3.2 GiB. Ниже (30 % от 6Gi) кэшей не хватало:
+        # cache miss по indexdb → больше чтений с диска, и половина строк
+        # вставлялась «медленно» (vm_slow_row_inserts_total ~49 %).
         memory.allowedPercent: "40"
         # С v1.105.0 лимит вычисляется автоматически и может быть слишком мал при 16 concurrent + 4Gi;
         # фиксируем явно, чтобы запросы вроде topk(5, sum(vmalert_alerts_firing{…}) by(…)) не падали с 422.
@@ -106,32 +120,47 @@ vmcluster:
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         # При изменении scrapeInterval — синхронно менять здесь и в vmselect.extraArgs.
         dedup.minScrapeInterval: 20s
-      # Memory: на 15 000 правил (300 приложений, ~1.9 млн рядов) working set
-      # доходил до ~5.3 GiB. limits 8Gi с memory.allowedPercent=40 дают ~3.2 GiB
-      # кэшей и запас под merge частей и ingestion. Если появятся OOMKilled —
-      # поднимать лимит/requests первыми среди компонентов стенда.
-      # CPU: на 15 000 правил usage доходил до ~3.3 ядра на Pod; limits 4 —
-      # минимальный запас под CPU-bound merge, при насыщении поднимать до 6–8.
+      # Memory: на 15 000 правил (300 приложений) на node приходилось ~6.5 млн
+      # активных серий, working set доходил до ~5.1 GiB. limits 8Gi с
+      # memory.allowedPercent=40 дают ~3.2 GiB кэшей и запас под merge и ingestion.
+      # ВАЖНО: лимит выше 8Gi не поднимать: на узлах 16 ГБ (проверено: 12Gi)
+      # kubelet уходил в memory pressure и вытеснял app-* и сам vmstorage.
+      # CPU: на 15 000 правил usage доходил до ~5.9 ядра на Pod — vmstorage
+      # упирался в лимит 4 и оставался узким местом кластера (57 % строк
+      # вставлялись медленно, merge не успевал). 8 — потолок узла (8 vCPU);
+      # горизонтальное масштабирование сделано replicaCount: 6 (см. выше).
       resources:
         limits:
-          cpu: "4"
+          cpu: "8"
           memory: 8Gi
         requests:
-          cpu: "1"
-          memory: 4Gi
+          cpu: "2"
+          memory: 5Gi
 
     vmselect:
       useDefaultResources: false
       priorityClassName: vmks-critical
-      # Целевой профиль — 15 000 правил (300 app × 50). 4 реплики × 128 concurrent
-      # = 512 параллельных select; на 15 000 цикл оценки упирается в этот лимит,
-      # поэтому replicaCount — первый кандидат на увеличение, если цикл > evaluationInterval.
-      replicaCount: 4
+      # Целевой профиль — 15 000 правил (300 app × 50). 6 реплик × 128 concurrent
+      # = 768 параллельных select. На 4 репликах при 15 000 правил
+      # vm_concurrent_select_current упирался в 128 (лимит на Pod) и появлялись
+      # 429 (vm_concurrent_select_limit_reached_total) — vmalert не успевал
+      # восстановить ALERTS_FOR_STATE, цикл оценки растягивался за 60 с.
+      # Память: на 2Gi все реплики падали с OOMKilled (exit 137); рабочее
+      # потребление vmselect ~1–2 GiB, 4Gi дают запас ~2x.
+      replicaCount: 6
       podDisruptionBudget:
-        minAvailable: 3
-      # Раскладываем 4 реплики по зонам a/d/e (vmselect stateless, но запросы
-      # расходятся по всем vmstorage-nodes — изолируем зону на случай отказа).
+        minAvailable: 4
+      # Раскладываем 6 реплик по зонам a/d/e и по одному Pod'у на узел:
+      # без hostname-раскладки планировщик ставил по два vmselect на узел, и
+      # узел с vmstorage (6.4 GiB) + двумя vmselect (3.8 + 2.3 GiB) уходил
+      # за 13.2 GiB allocatable → kubelet вытеснял Pod'ы.
       topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmselect
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
           whenUnsatisfiable: ScheduleAnyway
@@ -155,16 +184,20 @@ vmcluster:
         # Дедупликация (согласовано с vmstorage.extraArgs.dedup.minScrapeInterval).
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         dedup.minScrapeInterval: 20s
-      # На 15 000 правил usage доходил до ~0.36 ядра и ~1.1 GiB на Pod при шести
-      # репликах; на четырёх нагрузка на Pod выше, поэтому limits 1 CPU / 2Gi —
-      # с запасом ~2x. При 429/timeout первым делом поднимать replicaCount.
+      # На 15 000 правил working set доходил до ~1.2 GiB в спокойном состоянии,
+      # но при 128 concurrent запросов от 2 vmalert Pod'ов упирался в лимит 2Gi
+      # и все 4 реплики падали с OOMKilled (exit 137) — vmselect целиком уходил
+      # в CrashLoopBackOff, ingress отвечал 503, snapshots терялись.
+      # Memory: 4Gi (запас ~2x к наблюдавшемуся), requests 1536Mi.
+      # CPU: limits 1 вызывал CFS throttling при 128 concurrent (снапшот 15k:
+      # 304m в среднем, но bursts выше), поэтому limits 4 / requests 1.
       resources:
         limits:
-          cpu: "1"
-          memory: 2Gi
+          cpu: "4"
+          memory: 4Gi
         requests:
-          cpu: 250m
-          memory: 512Mi
+          cpu: "1"
+          memory: 1536Mi
     vminsert:
       priorityClassName: vmks-critical
       replicaCount: 2
@@ -242,14 +275,15 @@ alertmanager:
             requests:
               storage: 1Gi
 
-    # Memory: на прежнем профиле 1536Mi давало OOMKilled (Exit 137) при restart
-    # vmalert с backlog правил. Для 15 000 правил 2Gi — стартовый лимит с запасом,
-    # при росте backlog поднимать.
+    # Memory: на 15 000 правил AM переживает залповый flood при загрузке правил
+    # (17468 firing + 539 119 resolved notifications за один reload) — на 2Gi
+    # обе реплики получили OOMKilled (exit 137). 4Gi закрывает пик, в покое
+    # потребление ~166Mi.
     # CPU: 1 ядро — стартовый лимит; при CFS throttling поднимать.
     resources:
       limits:
         cpu: "1"
-        memory: 2Gi
+        memory: 4Gi
       requests:
         cpu: 100m
         memory: 256Mi
@@ -281,17 +315,18 @@ vmalert:
           matchLabels:
             app.kubernetes.io/name: vmalert
 
-    # CPU: на 15 000 правил usage доходил до ~1.2 ядра на Pod (concurrency: 1);
-    # с concurrency: 4 запросы идут параллельно, поэтому limits 3 / requests 500m.
-    # Memory: на 15 000 правил ~2.3 GiB; 4Gi — с запасом под восстановление
-    # ALERTS_FOR_STATE после restart. При OOMKilled поднимать до 6–8Gi.
+    # CPU: на 15 000 правил usage доходил до ~1.5 ядра на Pod (concurrency: 4),
+    # но при limits 3 уже упирался в CFS throttling на пиках пересборки ConfigMap:
+    # limits 4 / requests 750m.
+    # Memory: на 15 000 правил ~2.8 GiB; 5Gi — с запасом под восстановление
+    # ALERTS_FOR_STATE после restart, но без риска memory pressure на узлах 16 ГБ.
     resources:
       limits:
-        cpu: "3"
-        memory: 4Gi
+        cpu: "4"
+        memory: 5Gi
       requests:
-        cpu: 500m
-        memory: 1Gi
+        cpu: 750m
+        memory: 1536Mi
 
 vmagent:
   spec:
@@ -314,6 +349,12 @@ vmagent:
             app.kubernetes.io/name: vmagent
     extraArgs:
       promscrape.maxScrapeSize: "134217728"
+      # Спool на диск: дефолт оператора 1 GiB на URL. На 15 000 правил
+      # vmstorage после рестарта ~15 минут не успевает за приёмом, очередь
+      # упиралась в 1 GiB и vmagent терял данные (за прогон дропнуто 832 MB,
+      # vm_persistentqueue_bytes_dropped_total). 5 GiB дают запас на
+      # переигровку после рестарта/деградации vmstorage.
+      remoteWrite.maxDiskUsagePerURL: "5368709120"
     # На 15 000 правил usage доходил до ~1.3 ядра и ~0.4 GiB на Pod: основной
     # вклад — self-scrape vmalert (десятки тысяч рядов). limits 2 CPU / 1Gi —
     # запас ~1.5–2x. При росте числа целей или размера /metrics поднимать.
