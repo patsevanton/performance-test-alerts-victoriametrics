@@ -217,8 +217,12 @@ alertmanager:
     replicaCount: 2
     podDisruptionBudget:
       minAvailable: 1
-    # 2 реплики в кластерном режиме: раскладываем по зонам, чтобы потеря
-    # одной зоны не оставляла Alertmanager без кворума.
+    # 2 реплики в кластерном режиме. topologySpreadConstraints задаёт только
+    # мягкую раскладку (ScheduleAnyway), а зональные PV (yc-network-ssd) через
+    # nodeAffinity привязывают Pod к зоне: на стенде обе реплики оказались в
+    # ru-central1-d, и потеря этой зоны оставляет Alertmanager без кворума.
+    # Строгая раскладка требует storage class с WaitForFirstConsumer или трёх
+    # реплик — см. issue #14.
     topologySpreadConstraints:
       - maxSkew: 1
         topologyKey: topology.kubernetes.io/zone

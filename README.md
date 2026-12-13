@@ -14,15 +14,22 @@ VictoriaMetrics часто применяют как единый бэкенд �
 
 Nodes не имеют публичных IP: `network_interface.nat = false`, исходящий трафик из приватных подсетей идёт через NAT-шлюз и Route Table (`net.tf`). Публичный адрес есть только у балансировщика Traefik, из которого через `sslip.io` формируются FQDN Grafana и vmselect. Исходники инфраструктуры: [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf), [`net.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/net.tf), [`ip-dns.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/ip-dns.tf), [`monitoring.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/monitoring.tf).
 
-Перед установкой применяется PriorityClass [`priority-class.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/priority-class.yaml), затем стек мониторинга устанавливается через Helm-чарт `victoria-metrics-k8s-stack` (версия 0.99.1) в namespace `vmks`:
+Перед установкой применяется PriorityClass [`priority-class.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/priority-class.yaml), затем стек мониторинга устанавливается через Helm-чарт `victoria-metrics-k8s-stack` (версия 0.100.2) в namespace `vmks`:
 
 ```bash
 kubectl apply -f priority-class.yaml
 
 helm upgrade --install vmks oci://ghcr.io/victoriametrics/helm-charts/victoria-metrics-k8s-stack \
   --namespace vmks --create-namespace \
-  --version 0.99.1 \
+  --version 0.100.2 \
   --wait --values vmks-values.yaml
+```
+
+`helm upgrade` не обновляет CRD из каталога `crds/`: при переходе 0.99.1 → 0.100.2 оператор 0.76.0 падает с `VMEstimator is missing at Kubernetes CRDs`, и релиз остаётся в статусе `failed`. Перед обновлением нужно применить CRD нового релиза оператора (в чарте 0.100.2 это `v0.76.0`):
+
+```bash
+kubectl apply --server-side --force-conflicts \
+  -f https://github.com/VictoriaMetrics/operator/releases/download/v0.76.0/crd.yaml
 ```
 
 Values генерируются из шаблона [`vmks-values.yaml.tftpl`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/vmks-values.yaml.tftpl) через Terraform `templatefile` (`monitoring.tf`); FQDN Grafana формируется из публичного IP Traefik (`terraform output grafana_url`). Пароль Grafana извлекается из секрета:
@@ -37,7 +44,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 ### Топология стека
 
-Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway`); CRD `VMAlert` в operator 0.99.x поддерживает это поле, поэтому `vmalert` тоже размещается через него.
+Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него.
 
 - `vmcluster` с `replicationFactor: 3` и тремя `vmstorage` (65 Gi `yc-network-ssd`, PDB `minAvailable: 2`);
 - четыре `vmselect` (PDB `minAvailable: 3`);
@@ -58,7 +65,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 | Terraform provider `yandex-cloud/yandex` | `~> 0.260` | [`versions.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/versions.tf) |
 | Terraform providers `hashicorp/helm`, `time`, `local` | 3.3.0, 0.14.2, 2.9.1 | [`versions.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/versions.tf) |
 | Traefik chart | 43.2.0 | [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf) |
-| `victoria-metrics-k8s-stack` | 0.99.1 | команда установки в этом разделе |
+| `victoria-metrics-k8s-stack` | 0.100.2 | команда установки в этом разделе |
 | Go и образ сборки | 1.26, `golang:1.26-trixie` | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod), [`app/Dockerfile`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/Dockerfile) |
 | `prometheus/client_golang` | 1.25.0 | [`app/go.mod`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/app/go.mod) |
 | GitHub Actions | `actions/checkout@v7.0.1`, `docker/login-action@v4.8.0`, `docker/build-push-action@v7.4.0`, `huggingface/semver-release-action@v1.1.1` | [`.github/workflows/docker.yml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/.github/workflows/docker.yml) |
@@ -289,20 +296,24 @@ RPS API server почти не зависит от числа правил (~18�
 
 ### Chaos-тест: отказ зоны `ru-central1-e`
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде (тест выполнялся на прежней топологии из 14 узлов, 4 в зоне `ru-central1-e`). На узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети. Pod попал на 3 из 4 узлов зоны (на четвёртом не хватило памяти), то есть изолированными оказались `vmstorage-1`, `vmselect-1`, `vmselect-5`, один из двух `vmagent`, Grafana, node-exporter'ы и 86 Pod'ов приложений.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде с чартом 0.100.2 и текущей топологией: 6 worker nodes по 2 в зонах `ru-central1-a/-d/-e`. На обоих узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети.
 
-Результаты окна 17:45:20–17:48:30 UTC:
+В зоне `ru-central1-e` на момент теста было 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
+
+Результаты окна 02:15:33–02:18:33 UTC:
 
 | Проверка | Результат |
 | --- | --- |
-| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`) | 23 из 23 опросов вернули 204, ошибок не было |
-| Чтение через vmselect (`count(up)` на историческом timestamp) | запросы продолжали возвращать данные: 824–884 ряда |
-| Узлы зоны | 3 узла ушли в `NotReady`, 116 событий `NodeNotReady`, после снятия изоляции все 14 узлов снова `Ready` |
-| Taint-eviction | контроллер успел инициировать удаление 93 Pod'ов, но после возврата сети все они были отменены (`Cancelling deletion`) |
-| Контейнеры на изолированных узлах | перезапустились из-за провала liveness/readiness-проб (kubelet не мог достучаться до Pod IP): например, 5 рестартов у `app-141` и `app-205`, 2 у `vmselect-1`/`vmselect-5`, 5 у `vmagent` |
-| `vmstorage-1` в зоне e | оставался `Running`, после снятия изоляции вернулся в строй без рестарта |
+| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`, пробник внутри кластера в зоне a) | первые ~60–80 с запросы к Service получали таймаут: endpoints ещё включали Pod'ы изолированной зоны, `NodeNotReady` наступил в 02:16:17. После удаления endpoints — 204 до конца окна и после него |
+| Чтение через vmselect (`count(up)`) | после того же окна стабильно 72 ряда, 5xx не было |
+| Узлы зоны | оба узла ушли в `NotReady`, после снятия изоляции вернулись в `Ready` |
+| Контейнеры на изолированных узлах | 116 рестартов на 29 Pod'ах из-за провала liveness/readiness-проб (kubelet не мог достучаться до Pod IP): 9 приложений по 7–8 рестартов, `vmagent` и `vmalert` по 11, `vminsert`/`vmselect` по 4 |
+| Taint-eviction | контроллер успел инициировать удаление 5 Pod'ов, после возврата сети удаления отменены (`Cancelling deletion`) |
+| `vmstorage-2` в зоне e | оставался `Running`, `restartCount` = 0, после снятия изоляции продолжил работу |
 
 Запись и чтение не прервались, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжали работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же произойдёт с Pod'ами на потерянных узлах, а taint-eviction сработает, если отказ продлится дольше `tolerationSeconds` (по умолчанию 300 с).
+
+Отдельное ограничение, найденное при установке: обе реплики Alertmanager оказались в одной зоне `ru-central1-d` — зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоит. Потеря зоны d оставляет Alertmanager без кворума; это вынесено в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14).
 
 ## Важная оговорка: структура выражений и интерпретация результатов
 
@@ -345,7 +356,7 @@ RPS API server почти не зависит от числа правил (~18�
 - **Выше ~15 000 узкое место смещается в `vmstorage`:** `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
 - **Память `vmstorage` — вторая стена:** с ~651 MiB (500 правил) до ~5348 MiB (15 000). `memory.allowedPercent: 40` останавливает OOM, но уменьшает кэши; это компромисс, а не решение.
 - **Control plane не является узким местом:** RPS API server стабилен (~18–22 req/s), p99 в пределах 45–96 ms, CPU `kube-apiserver` 88–119m — на 300 приложениях.
-- **Отказ зоны переживается на кворуме 2/3:** изоляция трёх узлов `ru-central1-e` на 180 с (включая `vmstorage-1`) не прервала запись (23/23 ответа 204) и чтение; после возврата сети taint-eviction для 93 Pod'ов была отменена, Pod'ы вернулись на узлы.
+- **Отказ зоны переживается на кворуме 2/3:** изоляция обоих узлов `ru-central1-e` на 180 с (включая `vmstorage-2`) не прервала запись и чтение после удаления endpoints; Pod'ы на изолированных узлах рестартовали из-за проб (116 рестартов на 29 Pod'ах), `vmstorage-2` пережил изоляцию без рестарта. Обе реплики Alertmanager стоят в одной зоне — [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14).
 - **Метрики тяжёлого профиля не экспортируются — заменены доступными аналогами** (см. «Куда делись метрики»). В `QUERIES` скриптов замены внесены.
 - **Поведение `VMRule`/ConfigMap стабильно:** operator предсказуемо дробит правила около `ConfigDataBudgetBytes`; при росте числа правил число `vm-...-rulefiles-*` ConfigMap растёт ступенчато, и новые ConfigMap могут вызывать recreation Pod'а `vmalert`. Для будущих изменений стоит использовать батчи или GitOps с контролируемым темпом.
 
