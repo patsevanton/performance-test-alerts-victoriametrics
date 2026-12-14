@@ -1,0 +1,15 @@
+---
+# Конфигурация yamllint для проверки манифестов стенда (scripts/validate-manifests.sh).
+extends: default
+
+rules:
+  line-length: disable
+  document-start: disable
+  comments-indentation: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+  indentation:
+    indent-sequences: consistent
+  braces:
+    max-spaces-inside: 1

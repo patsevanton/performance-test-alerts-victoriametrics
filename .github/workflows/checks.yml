@@ -1,0 +1,39 @@
+name: Checks
+
+# Проверка манифестов без кластера (issue #18): helm template чарта приложения,
+# kubeconform со схемами CRD из datreeio/CRDs-catalog и yamllint.
+# Ошибка в шаблоне чарта иначе видна только после terraform apply/helm upgrade
+# на стенде, где прогон по порогам идёт часами.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Install helm
+        uses: azure/setup-helm@v5.1.0
+        with:
+          version: v3.16.3
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin kubeconform
+          kubeconform -v
+
+      - name: Install yamllint
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install yamllint
+          yamllint --version
+
+      - name: Validate manifests
+        run: ./scripts/validate-manifests.sh
