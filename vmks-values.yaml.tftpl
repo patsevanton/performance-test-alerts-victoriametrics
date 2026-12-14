@@ -80,9 +80,13 @@ vmcluster:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vmstorage
+        # Зональный spread — жёсткий (issue #23): при ScheduleAnyway планировщик
+        # вправе собрать оба Pod'а зоны в одной зоне, и тогда потеря зоны уносит
+        # 2 из 6 vmstorage. Раскладка 2 / 2 / 2 по a/d/e выполнима, потеря зоны
+        # оставляет 4/6 node и кворум записи 2/3 при RF=3.
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vmstorage
@@ -125,6 +129,8 @@ vmcluster:
       # memory.allowedPercent=40 дают ~3.2 GiB кэшей и запас под merge и ingestion.
       # ВАЖНО: лимит выше 8Gi не поднимать: на узлах 16 ГБ (проверено: 12Gi)
       # kubelet уходил в memory pressure и вытеснял app-* и сам vmstorage.
+      # Сейчас узлы 32 ГБ (8 GiB allocatable ~29 GiB), но лимит оставлен:
+      # 8Gi при memory.allowedPercent=40 хватает на кэши и merge.
       # CPU: на 15 000 правил usage доходил до ~5.9 ядра на Pod — vmstorage
       # упирался в лимит 4 и оставался узким местом кластера (57 % строк
       # вставлялись медленно, merge не успевал). 8 — потолок узла (8 vCPU);
@@ -134,7 +140,13 @@ vmcluster:
           cpu: "8"
           memory: 8Gi
         requests:
-          cpu: "2"
+          # CPU request поднят 2 → 3 (issue #20, замер 15 000 правил: usage до
+          # ~5.9 ядра на Pod). При 2 ядрах CFS-доля vmstorage конкурировала с
+          # app-Pod'ами, а на 15 000 правил merge частей не успевал. 6 реплик ×
+          # 3 = 18 ядер на кластер из 48 — планировщику хватает, при этом доля
+          # ядра у vmstorage выше среднего потребления vmselect/vmalert.
+          # Память не снижается (usage 4.9–6.4 GiB).
+          cpu: "3"
           memory: 5Gi
 
     vmselect:
@@ -149,6 +161,11 @@ vmcluster:
       # потребление vmselect ~1–2 GiB, 4Gi дают запас ~2x.
       replicaCount: 6
       podDisruptionBudget:
+        # 6 реплик, раскладка 2 / 2 / 2 по зонам a/d/e. Потеря зоны оставляет
+        # 4 живых Pod'а, то есть minAvailable: 4 при отказе зоны не нарушается
+        # (issue #23). Добровольный drain одного узла оставляет 5. При переходе
+        # обратно на 4 реплики значение нужно опустить до 2: зона уносила бы
+        # половину реплик, и PDB блокировал бы drain до возврата зоны.
         minAvailable: 4
       # Раскладываем 6 реплик по зонам a/d/e и по одному Pod'у на узел:
       # без hostname-раскладки планировщик ставил по два vmselect на узел, и
@@ -161,9 +178,11 @@ vmcluster:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vmselect
+        # Жёсткий зональный spread (issue #23): 6 реплик раскладываются
+        # 2 / 2 / 2, потеря зоны оставляет 4 живых.
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vmselect
@@ -189,14 +208,18 @@ vmcluster:
       # и все 4 реплики падали с OOMKilled (exit 137) — vmselect целиком уходил
       # в CrashLoopBackOff, ingress отвечал 503, snapshots терялись.
       # Memory: 4Gi (запас ~2x к наблюдавшемуся), requests 1536Mi.
-      # CPU: limits 1 вызывал CFS throttling при 128 concurrent (снапшот 15k:
-      # 304m в среднем, но bursts выше), поэтому limits 4 / requests 1.
+      # CPU: limits 4 (при limits 1 было CFS throttling на 128 concurrent).
       resources:
         limits:
           cpu: "4"
           memory: 4Gi
         requests:
-          cpu: "1"
+          # Замер на 15 000 правил: 0.2–0.7 ядра на Pod (снапшот 15k — 304m
+          # в среднем), память 1–2 GiB с пиками до 6. CPU request снижен
+          # 1 → 500m (issue #20): 6 реплик × 500m = 3 ядра на кластер, при этом
+          # CFS-доля остаётся выше среднего потребления. Память не снижается:
+          # на 2Gi реплики падали с OOMKilled.
+          cpu: 500m
           memory: 1536Mi
     vminsert:
       priorityClassName: vmks-critical
@@ -204,11 +227,12 @@ vmcluster:
       podDisruptionBudget:
         minAvailable: 1
       # Раскладываем 2 реплики по зонам, чтобы ingress-трафик remote-write
-      # не падал целиком в одну зону.
+      # не падал целиком в одну зону. Жёсткий spread (issue #23): при
+      # ScheduleAnyway обе реплики могли оказаться в одной зоне.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vminsert
@@ -224,8 +248,12 @@ vmcluster:
           memory: 1Gi
           cpu: "1"
         requests:
+          # Замер на 15 000 правил: 0.17–0.35 ядра в среднем на Pod, память
+          # 0.45–0.6 GiB. memory request оставлен 512Mi с запасом под очередь
+          # вставки, CPU request снижен 250m → 200m (issue #20): вытеснение
+          # не угрожает, а на узле освобождается 100m под app-Pod'ы.
           memory: 512Mi
-          cpu: 250m
+          cpu: 200m
 
   ingress:
     select:
@@ -247,22 +275,28 @@ alertmanager:
       - alertmanager.${ingress_public_ip}.sslip.io
   spec:
     priorityClassName: vmks-critical
-    replicaCount: 2
+    # Три реплики, а не две (issue #14): зональный PV привязывает Pod к зоне, и
+    # при двух репликах потеря зоны оставляет 1 из 2 — кворума gossip нет.
+    # С тремя репликами по одной в каждой зоне отказ зоны оставляет 2/3.
+    replicaCount: 3
     podDisruptionBudget:
-      minAvailable: 1
-    # 2 реплики в кластерном режиме. topologySpreadConstraints задаёт только
-    # мягкую раскладку (ScheduleAnyway), а зональные PV (yc-network-ssd) через
-    # nodeAffinity привязывают Pod к зоне: на стенде обе реплики оказались в
-    # ru-central1-d, и потеря этой зоны оставляет Alertmanager без кворума.
-    # Строгая раскладка требует storage class с WaitForFirstConsumer или трёх
-    # реплик — см. issue #14.
+      # Три реплики: отказ зоны оставляет 2, drain одного узла — тоже 2.
+      minAvailable: 2
+    # Раскладка по зонам жёсткая (issue #14). Storage class `yc-network-ssd`
+    # создаётся в YC Managed K8s с volumeBindingMode: WaitForFirstConsumer,
+    # поэтому PV создаётся в зоне, куда планировщик уже поставил Pod, и
+    # DoNotSchedule не оставит реплики в Pending.
+    # ВАЖНО: Pod'ы Alertmanager помечены app.kubernetes.io/name=vmalertmanager,
+    # а не alertmanager. Селектор `alertmanager` не совпадал ни с одним Pod'ом,
+    # поэтому ограничение не применялось вообще: при двух репликах обе оказались
+    # в ru-central1-d, PV создались там же, и потеря зоны уносила Alertmanager.
     topologySpreadConstraints:
       - maxSkew: 1
         topologyKey: topology.kubernetes.io/zone
-        whenUnsatisfiable: ScheduleAnyway
+        whenUnsatisfiable: DoNotSchedule
         labelSelector:
           matchLabels:
-            app.kubernetes.io/name: alertmanager
+            app.kubernetes.io/name: vmalertmanager
     # Persistence для кластерного состояния (silences, notification log).
     # Без PV состояние silences теряется при restart/recreation Pod'ов —
     # добавляем volumeClaimTemplate, чтобы Alertmanager переживал restarts.
@@ -280,17 +314,60 @@ alertmanager:
     # обе реплики получили OOMKilled (exit 137). 4Gi закрывает пик, в покое
     # потребление ~166Mi.
     # CPU: 1 ядро — стартовый лимит; при CFS throttling поднимать.
+    # Requests снижены (issue #20): в покое 2m CPU и 166Mi, при всплеске AM
+    # уходит в лимиты, а requests 256Mi/100m держали на узле лишний запас.
     resources:
       limits:
         cpu: "1"
         memory: 4Gi
       requests:
-        cpu: 100m
-        memory: 256Mi
+        cpu: 50m
+        memory: 128Mi
 
 kube-state-metrics:
   # Высокий приоритет: мониторинг не должен вытесняться apps-load в testbed.
   priorityClassName: vmks-critical
+  # Две реплики (issue #16, #21): одна реплика — единая точка отказа для всех
+  # kube_* метрик, а её потеря совпадает по времени с событием, которое стенд
+  # измеряет. У KSM нет PVC, поэтому Pod пересоздаётся в живой зоне.
+  replicas: 2
+  podDisruptionBudget:
+    # Ключ читается субчартом kube-state-metrics как объект spec: без enabled.
+    minAvailable: 1
+  # Мягкий зональный spread: в ru-central1-e capacity ограничена, жёсткий
+  # DoNotSchedule мог бы оставить вторую реплику в Pending. PVC у KSM нет,
+  # поэтому мягкая раскладка здесь не даёт зональной привязки.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: kube-state-metrics
+  # labeldrop на instance обязателен при двух репликах (issue #21): адрес цели
+  # (Pod IP) попадал в instance, наборы лейблов двух реплик различались, и
+  # dedup.minScrapeInterval не схлопывал kube_*. Остальные labeldrop-правила
+  # повторяют дефолт чарта (uid|container_id|image_id) — список endpoints
+  # перекрывает дефолт целиком, поэтому он выписан полностью.
+  # Одного instance мало: scrape-target добавляет ещё pod (имя Pod'а KSM),
+  # и на двух репликах он разный. Проверено на стенде: без второго правила
+  # count(kube_node_info) = 12 при 6 узлах, max(count by (node)) = 2.
+  # Поэтому pod удаляется, но только когда он равен имени Pod'а коллектора:
+  # у kube_pod_* метрика имеет свой pod (имя наблюдаемого Pod'а), honorLabels
+  # оставляет его, и regex ниже на него не срабатывает.
+  vmScrape:
+    spec:
+      endpoints:
+        - port: http
+          honorLabels: true
+          metricRelabelConfigs:
+            - action: labeldrop
+              regex: (uid|container_id|image_id|instance)
+            - action: replace
+              sourceLabels: [pod]
+              regex: "vmks-kube-state-metrics-.+"
+              targetLabel: pod
+              replacement: ""
 
 vmalert:
   ingress:
@@ -358,13 +435,15 @@ vmagent:
     # На 15 000 правил usage доходил до ~1.3 ядра и ~0.4 GiB на Pod: основной
     # вклад — self-scrape vmalert (десятки тысяч рядов). limits 2 CPU / 1Gi —
     # запас ~1.5–2x. При росте числа целей или размера /metrics поднимать.
+    # Requests: память снижена 512Mi → 256Mi (issue #20, замер 0.3–0.4 GiB
+    # с пиками, но с дисковым спулом очередь живёт в лимите), CPU не снижается.
     resources:
       limits:
         cpu: "2"
         memory: 1Gi
       requests:
         cpu: 250m
-        memory: 512Mi
+        memory: 256Mi
 
 victoria-metrics-operator:
   priorityClassName: vmks-critical
@@ -387,10 +466,12 @@ victoria-metrics-operator:
   # Memory: оператор держит in-memory кэш client-go для ~300 namespace × CRD
   # (15+ контроллеров с worker count: 15 каждый); на 15 000 правил usage ~0.24 GiB.
   # 1Gi — стартовый лимит, при OOMKilled поднимать.
+  # Requests снижены (issue #20, замер ~60m CPU и ~240Mi памяти, при этом
+  # активна одна реплика из двух): 100m / 256Mi.
   resources:
     limits:
       cpu: "1"
       memory: 1Gi
     requests:
-      cpu: 250m
-      memory: 512Mi
+      cpu: 100m
+      memory: 256Mi
