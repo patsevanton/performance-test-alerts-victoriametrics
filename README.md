@@ -367,6 +367,20 @@ chaos/nlb-zone.sh --zone ru-central1-e --yes
 
 Проверено на стенде: `count(kube_node_info)` = 6 при шести узлах (без правил — 12, `max(count by (node))` = 2), `avg(count_over_time(kube_node_info[1m]))` = 3, то есть по одному отсчёту на 20 с; `count(kube_pod_info)` = число Pod'ов без удвоения. Рестарт одного Pod'а KSM при двух репликах не дал пропуска: на каждом узле по 5 отсчётов за 2 минуты, как и до рестарта. Контрольный опыт с одной репликой дал 4 отсчёта вместо 5 — пропуск около одного интервала скрейпа, ради которого вторая реплика и нужна (issue #16, #21).
 
+#### Drain узла: что переезжает, а что ждёт возврата
+
+Отдельная проверка requests (issue #20) — drain одного worker-узла: `kubectl drain --ignore-daemonsets --delete-emptydir-data` на узле зоны `ru-central1-d`, где стояли `vmstorage-5` и `vmselect-1`.
+
+| Что произошло | Результат |
+| --- | --- |
+| Eviction | PDB разрешили вытеснение: `vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1` |
+| Stateless-компоненты (`vmagent`, `vmalert`, `vmalertmanager`, `kube-state-metrics`, оператор) | переехали, `Running` в течение минуты; PDB `minAvailable: 1` по KSM не нарушался |
+| `vmselect-1`, `vmstorage-5` | остались `Pending`: `didn't match pod topology spread constraints` / `PersistentVolume's node affinity` |
+| Свободные ресурсы на остальных узлах | 48–57 % CPU requests, 26–31 % memory requests — места хватает, дело не в capacity |
+| После `kubectl uncordon` | все 32 Pod'а `Running` за ~20 с, `vmcluster` вернулся из `expanding` в `operational` |
+
+Причина `Pending` не в requests: диск `vmstorage`/`vmselect` — зональный `yc-network-ssd`/`yc-network-hdd`, он пускает Pod только в свою зону, а жёсткий spread по `kubernetes.io/hostname` (`DoNotSchedule`) требует по одному Pod'у на узел. В зоне d два узла, второй уже занят такой же репликой, поэтому новой Pod'у некуда встать до возврата узла. Это цена `DoNotSchedule` из issue #23: drain узла с `vmstorage`/`vmselect` не переносит данные, а ждёт возврата узла, и планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
+
 ## Важная оговорка: структура выражений и интерпретация результатов
 
 Тяжёлая часть (высококардинальные метрики и 20 тяжёлых `ExtraAlert0xx`) **всегда активна** — отдельного «второго режима» нет. Параметризация кардинальности — через `app.cardinality.*` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml) или env в `scripts/deploy_and_snapshot.py` (`APP_TENANTS`, `APP_ROUTES`, `APP_HIST_BUCKETS`, `APP_REGION`, `APP_VERSION`); число тяжёлых правил — `alerts.extra.count` (по умолчанию 40, из них 20 тяжёлых).
