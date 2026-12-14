@@ -10,9 +10,9 @@ VictoriaMetrics часто применяют как единый бэкенд �
 
 ## Testbed: Yandex Managed K8s + vmks
 
-Инфраструктура разворачивается Terraform в Yandex Cloud. Кластер Managed Kubernetes (`k8s.tf`) состоит из master (управляемый, вне кластера) и группы из 6 nodes `standard-v3`, 8 vCPU / 16 ГБ каждая, preemptible, с распределением по трём зонам (`ru-central1-a/-d/-e`, 2 / 2 / 2 ноды). Региональный master тоже размещён в трёх зонах: `ru-central1-b` выключена и не принимает новые ресурсы. Зона `ru-central1-e` ограничена по capacity: при расширении группы очередная нода в ней может упереться в квоту ядер (`RESOURCE_EXHAUSTED ... for zone "ru-central1-e"`), поэтому увеличение группы проверяется через `terraform plan` (см. комментарии в `k8s.tf` и `net.tf`).
+Инфраструктура разворачивается Terraform в Yandex Cloud: кластер Managed Kubernetes (`k8s.tf`), стек мониторинга `victoria-metrics-k8s-stack` в namespace `vmks`. Факты о размещении стенда (платформа и число узлов, зоны, квоты, публичные адреса) описаны в [`AGENTS.md`](AGENTS.md), раздел «Стенд»: здесь остаются только адреса и версии, нужные читателю.
 
-Nodes не имеют публичных IP: `network_interface.nat = false`, исходящий трафик из приватных подсетей идёт через NAT-шлюз и Route Table (`net.tf`). Публичный адрес есть только у балансировщика Traefik, из которого через `sslip.io` формируются FQDN Grafana и vmselect. Исходники инфраструктуры: [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf), [`net.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/net.tf), [`ip-dns.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/ip-dns.tf), [`monitoring.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/monitoring.tf).
+Публичный адрес есть только у балансировщика Traefik, и из него через `sslip.io` формируются FQDN сервисов: `terraform output grafana_url`, `terraform output vmselect_url`, `terraform output vmalert_url`, `terraform output alertmanager_url`. Исходники инфраструктуры: [`k8s.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/k8s.tf), [`net.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/net.tf), [`ip-dns.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/ip-dns.tf), [`monitoring.tf`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/monitoring.tf).
 
 Перед установкой применяется PriorityClass [`priority-class.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/priority-class.yaml), затем стек мониторинга устанавливается через Helm-чарт `victoria-metrics-k8s-stack` (версия 0.100.2) в namespace `vmks`:
 
@@ -44,14 +44,16 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 ### Топология стека
 
-Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`, `whenUnsatisfiable: ScheduleAnyway`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него.
+Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него. У компонентов `VMCluster` (`vmstorage`, `vmselect`, `vminsert`) и у `alertmanager` зональный spread жёсткий — `whenUnsatisfiable: DoNotSchedule` (issue #14, #23): при `ScheduleAnyway` планировщик вправе собрать реплики в одной зоне, и потеря зоны уносит их вместе. Зональные PV при этом не мешают: storage class `yc-network-ssd` в Yandex Managed K8s создаётся с `volumeBindingMode: WaitForFirstConsumer`, поэтому диск создаётся в зоне уже выбранного Pod'а. У `vmalert`, `vmagent`, `victoria-metrics-operator` и `kube-state-metrics` остаётся `ScheduleAnyway`: дисков у них нет, а capacity зоны e ограничена (см. [`AGENTS.md`](AGENTS.md), раздел «Стенд»), и `Pending` там дороже риска.
 
 - `vmcluster` с `replicationFactor: 3` и шестью `vmstorage` — по одному на узел (65 Gi `yc-network-ssd`, PDB `minAvailable: 4`, limits 8 CPU / 8Gi);
 - шесть `vmselect` (PDB `minAvailable: 4`, limits 4 CPU / 4Gi);
 - два `vminsert` и два `vmagent` (HA-репликация скрейпинга, `dedup.minScrapeInterval: 20s`);
 - два `vmalert` (`evaluationInterval: 1m`, PDB `minAvailable: 1`);
-- два `alertmanager` в кластерном режиме с persistence для silences (1 Gi, PDB `minAvailable: 1`);
-- два `victoria-metrics-operator` с leader election (PDB `minAvailable: 1`).
+- три `alertmanager` в кластерном режиме — по одной реплике в каждой зоне, с persistence для silences (1 Gi, PDB `minAvailable: 2`);
+- два `victoria-metrics-operator` с leader election (PDB `minAvailable: 1`);
+- два `kube-state-metrics` (PDB `minAvailable: 1`, `labeldrop` на `instance` и упрощение `pod` в `VMServiceScrape`), чтобы рестарт одного Pod'а не оставлял пробел в `kube_*` (issue #16, #21);
+- два Pod'а Traefik в разных зонах (PDB `minAvailable: 1`), чтобы отключение зоны на балансировщике не убирало весь внешний доступ (issue #17, #24).
 
 `replicationFactor: 3` при трёх `vmstorage` означает, что шардирования нет: каждая серия пишется на все три узла, и ёмкость записи равна ёмкости одного узла. На профиле 15 000 правил (300 приложений) это упиралось в CPU: ~6.5 млн активных серий на узел, 57 % строк вставлялись медленно (`vm_slow_row_inserts_total`), merge не успевал, очередь `vmagent` переполнялась и данные терялись. Поэтому `vmstorage` шесть при том же `replicationFactor: 3`: серии делятся на шесть узлов, на каждый приходится ~половина записи (после масштабирования — ~116k samples/s и ~0.1 % медленных вставок). Потеря одной зоны (два узла) оставляет 4/6 узлов и кворум записи 2/3. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переедет в другую зону до её восстановления.
 
@@ -71,6 +73,16 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 | GitHub Actions | `actions/checkout@v7.0.1`, `docker/login-action@v4.8.0`, `docker/build-push-action@v7.4.0`, `huggingface/semver-release-action@v1.1.1` | [`.github/workflows/docker.yml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/.github/workflows/docker.yml) |
 
 Версии `victoria-metrics-operator`, `kube-state-metrics` и `prometheus-node-exporter` приходят как зависимости чарта `victoria-metrics-k8s-stack` и обновляются вместе с ним.
+
+### Проверка манифестов
+
+Шаблоны чарта и манифесты проверяются без кластера — локально и в CI ([`.github/workflows/checks.yml`](.github/workflows/checks.yml)):
+
+```bash
+scripts/validate-manifests.sh
+```
+
+Скрипт делает `helm lint`/`helm template chart`, затем `kubeconform -strict` (схемы `VMRule` и `VMServiceScrape` берутся из [datreeio/CRDs-catalog](https://github.com/datreeio/CRDs-catalog)) и `yamllint` по `priority-class.yaml`, `chaos/zone-isolation.yaml` и `chart/values.yaml`. Нужны `helm` 3.8+, `kubeconform` 0.8.x и `yamllint`.
 
 
 ## Что генерирует load
@@ -230,7 +242,7 @@ Reconcile-цикл operator'а (порядка 60 с) собирает все `V
 
 1. **429 от vmselect на snapshots.** Скрипт снимает ~30 метрик через `ThreadPoolExecutor(max_workers=16)` параллельно. Когда `vmalert` начинает оценивать десятки тысяч правил, `vmselect` упирается в `search.maxConcurrentRequests` и отвечает 429/таймаутами (`couldn't start executing in 60s`). Одна упавшая ошибка в `fetch_snapshot` роняла весь snapshot — с threshold ~20 000 в JSON остались `null` (в логе: `snapshot fetch failed: HTTP Error 429: Too Many Requests`).
 2. **Пропуски скрейпа kubelet-метрик.** С threshold ~30 000 `vmagent` не успевал доставлять kubelet-метрики (`pod_cpu_usage_seconds_total`, `pod_memory_working_set_bytes`): raw-запросы по историческим timestamp возвращают пустой вектор. `rate()` при пропуске даёт 0.
-3. **Restart Pod'ов.** Ближе к концу run (после 8-го часа) `vmstorage-*` и `vmalert` были recreated: `vmstorage` — из-за eviction по memory pressure на preemptible nodes (`The node was low on resource: memory`), `vmalert` — при изменении набора ConfigMap с правилами. Счётчики `rate()` после restart обнуляются, что делает поздние CPU-значения бессмысленными.
+3. **Restart Pod'ов.** Ближе к концу run (после 8-го часа) `vmstorage-*` и `vmalert` были recreated: `vmstorage` — из-за eviction по memory pressure на узлах стенда (`The node was low on resource: memory`), `vmalert` — при изменении набора ConfigMap с правилами. Счётчики `rate()` после restart обнуляются, что делает поздние CPU-значения бессмысленными.
 
 Попытка досбора пропущенных значений через backfill по сохранённым в TSDB данным (`scripts/backfill_snapshots.py`) заполнила часть ячеек, но выше ~15 000 они недостоверны: метрики `vm_rows_scanned_total`, `vmalert_evaluation_duration_seconds`, `vmalert_evaluations_total`, `vm_search_latency_seconds` **вообще не экспортируются** используемой версией VictoriaMetrics (instant-запросы всегда пусты), поэтому колонка `HEAVY` осталась частично пустой. Чем их заменить — в разделе «Куда делись метрики».
 
@@ -296,7 +308,7 @@ RPS API server почти не зависит от числа правил (~18�
 
 ### Chaos-тест: отказ зоны `ru-central1-e`
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде с чартом 0.100.2 и текущей топологией: 6 worker nodes по 2 в зонах `ru-central1-a/-d/-e`. На обоих узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде с чартом 0.100.2 и шестью worker nodes (размещение узлов — в [`AGENTS.md`](AGENTS.md), раздел «Стенд»). На обоих узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети.
 
 В зоне `ru-central1-e` на момент теста было 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
 
@@ -313,7 +325,61 @@ RPS API server почти не зависит от числа правил (~18�
 
 Запись и чтение не прервались, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжали работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же произойдёт с Pod'ами на потерянных узлах, а taint-eviction сработает, если отказ продлится дольше `tolerationSeconds` (по умолчанию 300 с).
 
-Отдельное ограничение, найденное при установке: обе реплики Alertmanager оказались в одной зоне `ru-central1-d` — зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоит. Потеря зоны d оставляет Alertmanager без кворума; это вынесено в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14).
+Ограничение, найденное при первой установке: обе реплики Alertmanager оказались в одной зоне `ru-central1-d` — зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоял. Причина была не только в `ScheduleAnyway`: `labelSelector` указывал на `app.kubernetes.io/name: alertmanager`, а Pod'ы оператор помечает `app.kubernetes.io/name: vmalertmanager`, поэтому ограничение не применялось вообще. Исправлено в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14): селектор исправлен, spread стал жёстким (`DoNotSchedule`), реплик три — по одной в каждой зоне. `WaitForFirstConsumer` у `yc-network-ssd` гарантирует, что диск создаётся в зоне уже выбранного Pod'а, и `Pending` из-за привязки PV не возникает. Проверено на стенде: `vmalertmanager-0/1/2` в зонах a/e/d, PDB `minAvailable: 2`.
+
+При обновлении уже работающего стенда одной правки values недостаточно: PVC, созданный прошлой раскладкой, остаётся привязанным к старой зоне, и новый Pod с `DoNotSchedule` встанет `Pending` с `didn't match PersistentVolume's node affinity`. В этом случае нужно удалить PVC реплики, которая не встаёт (`kubectl delete pvc -n vmks <claim>`), — оператор создаст его заново в зоне выбранного Pod'а. На чистой установке этого шага нет.
+
+#### Два метода отказа зоны
+
+В стенде два независимых сценария, и они проверяют разное:
+
+| Метод | Что делает | Что проверяет | Побочные эффекты |
+| --- | --- | --- | --- |
+| [`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml) | привилегированный DaemonSet с `hostNetwork` на узлах зоны отбрасывает `INPUT`/`OUTPUT`/`FORWARD` через `iptables` | внутрикластерный трафик: кворум `vmstorage`, поведение `vmalert`/`vmagent` при недоступности `vminsert`/`vmselect` в зоне | kubelet не достучится до Pod IP: узлы уходят в `NotReady`, пробы падают, контейнеры рестартуют, срабатывает taint-eviction |
+| [`chaos/nlb-zone.sh`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/nlb-zone.sh) | `yc load-balancer nlb disable-zones` — зона выключается на Network Load Balancer Traefik | только внешний маршрут: идёт ли трафик через живую зону, отвечает ли Traefik, остаются ли Pod'ы и узлы зоны `Running`/`Ready` | нет: узлы и Pod'ы не трогаются, `NodeNotReady` и рестартов нет |
+
+```bash
+# отказ зоны на балансировщике: зона возвращается на EXIT/INT/TERM
+chaos/nlb-zone.sh --zone ru-central1-e --yes
+```
+
+Скрипт определяет id балансировщика по публичному IP Traefik (`terraform output ingress_public_ip`; поиск идёт по каталогу кластера, потому что профиль `yc` может смотреть в другой), держит зону отключённой `--nlb-hold` секунд (по умолчанию 180) и возвращает её обратно, соблюдая ограничение YC «не чаще раза в две минуты». `ru-central1-d` запрещена: там master. Через NLB выходят только Grafana, vmselect/vmui, vmalert и alertmanager — трафика метрик там нет, поэтому `nlb-zone.sh` не заменяет `zone-isolation.yaml`, а дополняет его (issue #17).
+
+#### Результаты `nlb-disable` (стенд 2026-12-14)
+
+Стенд с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-e`. Зона `ru-central1-e` была отключена на балансировщике с 06:25:43 по 06:28:43 UTC (`disable_zone_statuses`), четыре внешних FQDN опрашивались каждые 10 с:
+
+| Проверка | Результат |
+| --- | --- |
+| `grafana_url`, `vmselect_url`, `vmalert_url`, `alertmanager_url` | 48 из 48 ответов `200`, 70–150 ms; после возврата зоны — тоже `200` |
+| Узлы зоны e | оба `Ready` всё окно, `NotReady` не было |
+| Pod'ы Traefik в зонах a и e | `Running`, `restartCount` = 0 |
+| Pod'ы `vmks` | 32 `Running`, рестартов и eviction нет |
+| Состояние отключения | только в `disable_zone_statuses` (`allocation_policy` у балансировщика, созданного cloud-controller-manager, остаётся пустым) |
+
+Вывод: с двумя репликами Traefik отключение зоны на балансировщике больше не убирает весь внешний доступ — трафик уходит в живую зону. Но на метрики это по-прежнему не влияет: запись через `vminsert`, скрейпинг и оценка правил идут внутри кластера, через NLB проходит только UI/API. Поэтому `nlb-zone.sh` — проверка внешнего маршрута, а не замена `zone-isolation.yaml`. С одной репликой Traefik (как было до issue #17) отключение зоны с подом Traefik ломало и сбор снапшотов через `vmselect_url` — это и была причина, по которой метод раньше не давал полезного сигнала (issue #24).
+
+Ограничение YC срабатывает жёстче, чем «раз в две минуты»: повторный `disable-zones` через 92 с вернул `ResourceExhausted: Rate limit exceeded`, поэтому пауза 130 с в скрипте — минимальная, а не гарантированная.
+
+#### kube-state-metrics: две реплики и дедупликация
+
+Две реплики KSM дают по одной серии `kube_*` на Pod коллектора, и наборы лейблов различаются: адрес цели попадал в `instance`, а scrape-target добавлял ещё `pod` (имя Pod'а KSM). `dedup.minScrapeInterval: 20s` схлопывает только ряды с одинаковым набором лейблов, поэтому в `VMServiceScrape` для KSM добавлены `labeldrop` на `instance` и очистка `pod`, когда он равен имени Pod'а коллектора (у `kube_pod_*` лейбл `pod` — имя наблюдаемого Pod'а, его трогать нельзя).
+
+Проверено на стенде: `count(kube_node_info)` = 6 при шести узлах (без правил — 12, `max(count by (node))` = 2), `avg(count_over_time(kube_node_info[1m]))` = 3, то есть по одному отсчёту на 20 с; `count(kube_pod_info)` = число Pod'ов без удвоения. Рестарт одного Pod'а KSM при двух репликах не дал пропуска: на каждом узле по 5 отсчётов за 2 минуты, как и до рестарта. Контрольный опыт с одной репликой дал 4 отсчёта вместо 5 — пропуск около одного интервала скрейпа, ради которого вторая реплика и нужна (issue #16, #21).
+
+#### Drain узла: что переезжает, а что ждёт возврата
+
+Отдельная проверка requests (issue #20) — drain одного worker-узла: `kubectl drain --ignore-daemonsets --delete-emptydir-data` на узле зоны `ru-central1-d`, где стояли `vmstorage-5` и `vmselect-1`.
+
+| Что произошло | Результат |
+| --- | --- |
+| Eviction | PDB разрешили вытеснение: `vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1` |
+| Stateless-компоненты (`vmagent`, `vmalert`, `vmalertmanager`, `kube-state-metrics`, оператор) | переехали, `Running` в течение минуты; PDB `minAvailable: 1` по KSM не нарушался |
+| `vmselect-1`, `vmstorage-5` | остались `Pending`: `didn't match pod topology spread constraints` / `PersistentVolume's node affinity` |
+| Свободные ресурсы на остальных узлах | 48–57 % CPU requests, 26–31 % memory requests — места хватает, дело не в capacity |
+| После `kubectl uncordon` | все 32 Pod'а `Running` за ~20 с, `vmcluster` вернулся из `expanding` в `operational` |
+
+Причина `Pending` не в requests: диск `vmstorage`/`vmselect` — зональный `yc-network-ssd`/`yc-network-hdd`, он пускает Pod только в свою зону, а жёсткий spread по `kubernetes.io/hostname` (`DoNotSchedule`) требует по одному Pod'у на узел. В зоне d два узла, второй уже занят такой же репликой, поэтому новой Pod'у некуда встать до возврата узла. Это цена `DoNotSchedule` из issue #23: drain узла с `vmstorage`/`vmselect` не переносит данные, а ждёт возврата узла, и планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
 
 ## Важная оговорка: структура выражений и интерпретация результатов
 
@@ -356,7 +422,8 @@ RPS API server почти не зависит от числа правил (~18�
 - **Выше ~15 000 узкое место смещается в `vmstorage`:** `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
 - **Память `vmstorage` — вторая стена:** с ~651 MiB (500 правил) до ~5348 MiB (15 000). `memory.allowedPercent: 40` останавливает OOM, но уменьшает кэши; это компромисс, а не решение.
 - **Control plane не является узким местом:** RPS API server стабилен (~18–22 req/s), p99 в пределах 45–96 ms, CPU `kube-apiserver` 88–119m — на 300 приложениях.
-- **Отказ зоны переживается на кворуме 2/3:** изоляция обоих узлов `ru-central1-e` на 180 с (включая `vmstorage-2`) не прервала запись и чтение после удаления endpoints; Pod'ы на изолированных узлах рестартовали из-за проб (116 рестартов на 29 Pod'ах), `vmstorage-2` пережил изоляцию без рестарта. Обе реплики Alertmanager стоят в одной зоне — [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14).
+- **Отказ зоны переживается на кворуме 2/3:** изоляция обоих узлов `ru-central1-e` на 180 с (включая `vmstorage-2`) не прервала запись и чтение после удаления endpoints; Pod'ы на изолированных узлах рестартовали из-за проб (116 рестартов на 29 Pod'ах), `vmstorage-2` пережил изоляцию без рестарта. Обе реплики Alertmanager тогда стояли в одной зоне — это закрыто в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14) (теперь три реплики по зонам).
+- **Отказ внешнего маршрута отделён от отказа хранилища:** отключение зоны `ru-central1-e` на NLB Traefik на 3 минуты при двух репликах Traefik не дало ни одного 5xx (48 из 48 ответов `200`), узлы и Pod'ы остались `Ready`/`Running`, метрики писались и читались. Это подтверждает, что `nlb-disable` проверяет только внешний доступ, а кворум `vmstorage` проверяется изоляцией сети (`zone-isolation.yaml`).
 - **Метрики тяжёлого профиля не экспортируются — заменены доступными аналогами** (см. «Куда делись метрики»). В `QUERIES` скриптов замены внесены.
 - **Поведение `VMRule`/ConfigMap стабильно:** operator предсказуемо дробит правила около `ConfigDataBudgetBytes`; при росте числа правил число `vm-...-rulefiles-*` ConfigMap растёт ступенчато, и новые ConfigMap могут вызывать recreation Pod'а `vmalert`. Для будущих изменений стоит использовать батчи или GitOps с контролируемым темпом.
 

@@ -174,6 +174,30 @@ resource "helm_release" "traefik" {
         registry   = "ghcr.io"
         repository = "traefik/traefik"
       }
+      # Две реплики вместо одной (issue #17, #24). С одной репликой отключение
+      # зоны балансировщика (`yc load-balancer nlb disable-zones`) убирает
+      # внешний доступ целиком, а не проверяет failover: тест меряет только
+      # отсутствие HA и ломает сбор снапшотов через vmselect_url (он идёт через
+      # NLB). С двумя репликами в разных зонах трафик остаётся.
+      deployment = {
+        replicas = 2
+      }
+      podDisruptionBudget = {
+        enabled      = true
+        minAvailable = 1
+      }
+      topologySpreadConstraints = [
+        {
+          maxSkew           = 1
+          topologyKey       = "topology.kubernetes.io/zone"
+          whenUnsatisfiable = "DoNotSchedule"
+          labelSelector = {
+            matchLabels = {
+              "app.kubernetes.io/name" = "traefik"
+            }
+          }
+        }
+      ]
       service = {
         spec = {
           type           = "LoadBalancer"
