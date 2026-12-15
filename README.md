@@ -8,7 +8,7 @@
 
 Задача — не «уронить», а измерить: как растут CPU, память, RPS и время оценки правил, сохраняется ли запись и чтение при отказе зоны и где возникает узкое место.
 
-В фактическом run reliable snapshots удалось получить только до threshold ~15 000 правил: выше `vmselect` упирался в лимит параллельности и отдавал 429, из-за чего скрипт сбора переставал получать метрики (подробности — в разделе «Результаты замеров»). Поэтому статья фиксирует проверяемые результаты на участке ~500–15 000 правил, и этот же уровень задан как целевой профиль стенда — **15 000 правил** (300 приложений × 50).
+Reliable snapshots доступны только до threshold ~15 000 правил: выше `vmselect` упирается в лимит параллельности и отдаёт 429, из-за чего скрипт сбора перестаёт получать метрики (подробности — в разделе «Результаты замеров»). Поэтому статья фиксирует проверяемые результаты на участке ~500–15 000 правил, и этот же уровень задан как целевой профиль стенда — **15 000 правил** (300 приложений × 50).
 
 ### Вопросы, на которые отвечает статья
 
@@ -69,7 +69,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 - два `kube-state-metrics` (PDB `minAvailable: 1`, `labeldrop` на `instance` и упрощение `pod` в `VMServiceScrape`), чтобы рестарт одного Pod'а не оставлял пробел в `kube_*` (issue #16, #21);
 - два Pod'а Traefik в разных зонах (PDB `minAvailable: 1`), чтобы отключение зоны на балансировщике не убирало весь внешний доступ (issue #17, #24).
 
-`replicationFactor: 3` при трёх `vmstorage` означает, что шардирования нет: каждая серия пишется на все три узла, и ёмкость записи равна ёмкости одного узла. На профиле 15 000 правил (300 приложений) это упиралось в CPU: ~6.5 млн активных серий на узел, 57 % строк вставлялись медленно (`vm_slow_row_inserts_total`), merge не успевал, очередь `vmagent` переполнялась и данные терялись. Поэтому `vmstorage` шесть при том же `replicationFactor: 3`: серии делятся на шесть узлов, на каждый приходится ~половина записи (после масштабирования — ~116k samples/s и ~0.1 % медленных вставок). Потеря одной зоны (два узла) оставляет 4/6 узлов и кворум записи 2/3. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переедет в другую зону до её восстановления.
+`replicationFactor: 3` при трёх `vmstorage` означает, что шардирования нет: каждая серия пишется на все три узла, и ёмкость записи равна ёмкости одного узла. На профиле 15 000 правил (300 приложений) три узла упираются в CPU: ~6.5 млн активных серий на узел, 57 % строк вставляются медленно (`vm_slow_row_inserts_total`), merge не успевает, очередь `vmagent` переполняется и данные теряются. Поэтому `vmstorage` шесть при том же `replicationFactor: 3`: серии делятся на шесть узлов, на каждый приходится ~половина записи — ~116k samples/s и ~0.1 % медленных вставок. Потеря одной зоны (два узла) оставляет 4/6 узлов и кворум записи 2/3. Важно: `yc-network-ssd` — зональный диск ([Yandex Cloud: диски](https://yandex.cloud/ru/docs/compute/concepts/disk)), поэтому Pod `vmstorage` из потерянной зоны не переезжает в другую зону до её восстановления.
 
 ### Версии компонентов
 
@@ -136,7 +136,7 @@ Load — 300 экземпляров приложения Golden Signal App (це
 - Та же ступень с тремя `region`: **18 750 рядов на приложение** (~5.6 млн рядов на 300 apps).
 - «Высокая» ступень (`APP_TENANTS=50`, `APP_ROUTES=10`, один `region`): **62 500 рядов на приложение** (~19 млн рядов на 300 apps); с тремя `region` — 187 500 (~56 млн).
 
-**Фактический run выполнялся на «средней» ступени с одним `region`**: дефолтные `app.cardinality.tenants=5`, `app.cardinality.routes=10` из [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml) не переопределялись, а `APP_REGION` не переопределялся и оставался пустым (проверено по env реальных Pod'ов: `APP_TENANTS=5`, `APP_ROUTES=10`, `APP_HIST_BUCKETS=5`). То есть на приложение приходилось ~6 250 рядов по `app_requests_total`, а не 18 750.
+**Стенд работает на «средней» ступени с одним `region`**: дефолтные `app.cardinality.tenants=5`, `app.cardinality.routes=10` из [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml) не переопределяются, а `APP_REGION` остаётся пустым (env реальных Pod'ов: `APP_TENANTS=5`, `APP_ROUTES=10`, `APP_HIST_BUCKETS=5`). То есть на приложение приходится ~6 250 рядов по `app_requests_total`, а не 18 750.
 
 Передавать параметры кардинальности при деплое можно через env в `scripts/deploy_and_snapshot.py` или напрямую `--set app.cardinality.tenants=50,app.cardinality.routes=10`.
 
@@ -171,7 +171,7 @@ Load — 300 экземпляров приложения Golden Signal App (це
 | Memory requests | 16Mi     | ~4.7 GiB           |
 | Memory limits   | 50Mi     | ~14.6 GiB          |
 
-## Как разворачивался testbed
+## Как разворачивается testbed
 
 ### PriorityClass
 
@@ -209,7 +209,7 @@ python3 scripts/deploy_and_snapshot.py
 
 Результаты — `capacity_snapshots.json` (сырые значения + число `VMRule` и rules) и `capacity_snapshots.txt` (форматированная таблица). Thresholds скрипта: 500, 5000, 10000, 15000 (последний равен `TARGET_APPS * ALERTS_PER_APP` = 300 × 50). Скрипт использует только стандартную библиотеку Python 3. Для досрочной остановки — Ctrl-C: собранные snapshots будут выгружены.
 
-После run можно дособрать пропущенные значения историческими запросами через [`scripts/backfill_snapshots.py`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/scripts/backfill_snapshots.py) (по одному `query_range` на метрику по всему окну теста). Он перезаписывает `capacity_snapshots.json`/`.txt`, заполняя `null`-ячейки ближайшим отсчётом. На практике это восстанавливает данные только там, где метрики реально скрейпились: выше ~15 000 значения недостоверны из-за пропусков скрейпа и restart Pod'ов.
+После прогона можно дособрать пропущенные значения историческими запросами через [`scripts/backfill_snapshots.py`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/scripts/backfill_snapshots.py) (по одному `query_range` на метрику по всему окну теста). Он перезаписывает `capacity_snapshots.json`/`.txt`, заполняя `null`-ячейки ближайшим отсчётом. На практике это восстанавливает данные только там, где метрики реально скрейпились: выше ~15 000 значения недостоверны из-за пропусков скрейпа и restart Pod'ов.
 
 Шаг 3 — проверка статуса (число Helm releases, статусы Pod'ов, потребление ресурсов, количество `VMRule` и `VMServiceScrape`):
 
@@ -250,19 +250,19 @@ Reconcile-цикл operator'а (порядка 60 с) собирает все `V
 
 ## Результаты замеров
 
-### Что удалось измерить, а что — нет
+### Что измеряется достоверно, а что — нет
 
-**Reliable snapshots есть только до threshold ~15 000 правил**. Дальше сбор ломался по трём причинам:
+**Reliable snapshots есть только до threshold ~15 000 правил**. Дальше сбор ломается по трём причинам:
 
-1. **429 от vmselect на snapshots.** Скрипт снимает ~30 метрик через `ThreadPoolExecutor(max_workers=16)` параллельно. Когда `vmalert` начинает оценивать десятки тысяч правил, `vmselect` упирается в `search.maxConcurrentRequests` и отвечает 429/таймаутами (`couldn't start executing in 60s`). Одна упавшая ошибка в `fetch_snapshot` роняла весь snapshot — с threshold ~20 000 в JSON остались `null` (в логе: `snapshot fetch failed: HTTP Error 429: Too Many Requests`).
-2. **Пропуски скрейпа kubelet-метрик.** С threshold ~30 000 `vmagent` не успевал доставлять kubelet-метрики (`pod_cpu_usage_seconds_total`, `pod_memory_working_set_bytes`): raw-запросы по историческим timestamp возвращают пустой вектор. `rate()` при пропуске даёт 0.
-3. **Restart Pod'ов.** Ближе к концу run (после 8-го часа) `vmstorage-*` и `vmalert` были recreated: `vmstorage` — из-за eviction по memory pressure на узлах стенда (`The node was low on resource: memory`), `vmalert` — при изменении набора ConfigMap с правилами. Счётчики `rate()` после restart обнуляются, что делает поздние CPU-значения бессмысленными.
+1. **429 от vmselect на snapshots.** Скрипт снимает ~30 метрик через `ThreadPoolExecutor(max_workers=16)` параллельно. Когда `vmalert` начинает оценивать десятки тысяч правил, `vmselect` упирается в `search.maxConcurrentRequests` и отвечает 429/таймаутами (`couldn't start executing in 60s`). Одна ошибка в `fetch_snapshot` роняет весь snapshot — на threshold ~20 000 в JSON попадают `null` (в логе: `snapshot fetch failed: HTTP Error 429: Too Many Requests`).
+2. **Пропуски скрейпа kubelet-метрик.** С threshold ~30 000 `vmagent` не успевает доставлять kubelet-метрики (`pod_cpu_usage_seconds_total`, `pod_memory_working_set_bytes`): raw-запросы по историческим timestamp возвращают пустой вектор. `rate()` при пропуске даёт 0.
+3. **Restart Pod'ов.** Ближе к концу длительного прогона (после 8-го часа) `vmstorage-*` и `vmalert` пересоздаются: `vmstorage` — из-за eviction по memory pressure на узлах стенда (`The node was low on resource: memory`), `vmalert` — при изменении набора ConfigMap с правилами. Счётчики `rate()` после restart обнуляются, что делает поздние CPU-значения бессмысленными.
 
-Попытка досбора пропущенных значений через backfill по сохранённым в TSDB данным (`scripts/backfill_snapshots.py`) заполнила часть ячеек, но выше ~15 000 они недостоверны: метрики `vm_rows_scanned_total`, `vmalert_evaluation_duration_seconds`, `vmalert_evaluations_total`, `vm_search_latency_seconds` **вообще не экспортируются** используемой версией VictoriaMetrics (instant-запросы всегда пусты), поэтому колонка `HEAVY` осталась частично пустой. Чем их заменить — в разделе «Куда делись метрики».
+Досбор пропущенных значений через backfill по сохранённым в TSDB данным (`scripts/backfill_snapshots.py`) заполняет часть ячеек, но выше ~15 000 они недостоверны: метрики `vm_rows_scanned_total`, `vmalert_evaluation_duration_seconds`, `vmalert_evaluations_total`, `vm_search_latency_seconds` **вообще не экспортируются** используемой версией VictoriaMetrics (instant-запросы всегда пусты), поэтому колонка `HEAVY` остаётся частично пустой. Чем их заменить — в разделе «Куда делись метрики».
 
 Вывод: **таблицы ниже reliable для ~500–~15 000 правил** и должны трактоваться как «рост на старте».
 
-Замеры получены при `search.maxConcurrentRequests=32` и `vmstorage.limits.memory: 6Gi`. Текущая конфигурация в `vmks-values.yaml.tftpl` другая (128, 8Gi и `memory.allowedPercent: 40`), поэтому таблицы описывают условия run, а не текущий профиль.
+Таблицы ниже описывают условия профиля с `search.maxConcurrentRequests=32` и `vmstorage.limits.memory: 6Gi`; действующая конфигурация стенда в `vmks-values.yaml.tftpl` — 128, 8Gi и `memory.allowedPercent: 40`.
 
 ### CPU (в среднем на Pod, millicores)
 
@@ -284,7 +284,7 @@ Reconcile-цикл operator'а (порядка 60 с) собирает все `V
 | ~10000 | 1521Mi  | 4541Mi    | 859Mi    | 170Mi    | 334Mi   | 178Mi    |
 | ~15000 | 2353Mi  | 5348Mi    | 1081Mi   | 451Mi    | 401Mi   | 238Mi    |
 
-`vmstorage` растёт быстрее всех: на участке ~500–~15 000 `working_set` вырос с ~651 MiB до ~5348 MiB. На момент run лимит был 6 Gi, и `vmstorage` уже на ~15000 приблизился к нему. Память `vmalert` также растёт заметно (~54 → ~2353 MiB) — за счёт состояния тысяч алертов в памяти и рядов `ALERTS`/`ALERTS_FOR_STATE`.
+`vmstorage` растёт быстрее всех: на участке ~500–~15 000 `working_set` растёт с ~651 MiB до ~5348 MiB. При лимите 6 Gi `vmstorage` на ~15 000 подходит вплотную к нему. Память `vmalert` также растёт заметно (~54 → ~2353 MiB) — за счёт состояния тысяч алертов в памяти и рядов `ALERTS`/`ALERTS_FOR_STATE`.
 
 ### RPS и операционные метрики
 
@@ -306,7 +306,7 @@ RPS API server почти не зависит от числа правил (~18�
 | ~10000 | 52.08s                           | 32                           | 52712                            |
 | ~15000 | 298.83s                          | 32                           | 76469                            |
 
-`max(vmalert_iteration_duration_seconds)` — длительность одного цикла оценки всех правил. Уже на ~10 000 правил цикл eval достиг 52.08 с, а на ~15 000 — 298.83 с, то есть **впятеро превысил `evaluationInterval: 1m`**. Параллелизм `vm_concurrent_select_current` упирается в лимит 32 (`search.maxConcurrentRequests` в run), а `scrape_samples_scraped` (self-scrape `vmalert`) растёт вместе с числом правил.
+`max(vmalert_iteration_duration_seconds)` — длительность одного цикла оценки всех правил. Уже на ~10 000 правил цикл eval достигает 52.08 с, а на ~15 000 — 298.83 с, то есть **впятеро превышает `evaluationInterval: 1m`**. Параллелизм `vm_concurrent_select_current` упирается в лимит 32 (`search.maxConcurrentRequests` профиля), а `scrape_samples_scraped` (self-scrape `vmalert`) растёт вместе с числом правил.
 
 ### Параметры очередей и таймаутов
 
@@ -315,33 +315,33 @@ RPS API server почти не зависит от числа правил (~18�
 | Параметр                                    | Значение | Комментарий                                                                                                                            |
 | ------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `search.maxConcurrentRequests` (дефолт)     | 2        | При параллельной load — 429 (vmselect) / 503 (vmstorage) и сообщение `couldn't start executing in 10s`                                 |
-| `search.maxConcurrentRequests` (testbed)    | 128 (vmstorage и vmselect) | В первом run было 32 на каждом компоненте, и этот лимит стал узким местом на ~15 000 правил. Подъём до 256 без запаса CPU на `vmstorage` только ухудшает картину: запросы `vmalert` падают по 5-минутному таймауту (`context deadline exceeded`)                     |
+| `search.maxConcurrentRequests` (testbed)    | 128 (vmstorage и vmselect) | Лимит 32 на каждом компоненте становится узким местом на ~15 000 правил. Подъём до 256 без запаса CPU на `vmstorage` только ухудшает картину: запросы `vmalert` падают по 5-минутному таймауту (`context deadline exceeded`)                     |
 | `search.maxQueueDuration` (testbed)         | 60s      | Максимальное ожидание в очереди перед стартом выполнения запроса                                                                        |
 | `search.maxQueryDuration` (vmselect, testbed) | 300s   | Согласовано с `queryTimeout` datasource Grafana (300s), иначе обрезка раньше клиента                                                    |
-| `memory.allowedPercent` (vmstorage, testbed) | 40      | Кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимали около 7 GiB из прежнего лимита 12Gi, и `vmstorage` падал с OOMKilled (exit 137). При текущем лимите 8Gi 40 % сжимают `tsid` с 2.9 до 1.9 GiB и оставляют запас под merge частей и ingestion |
+| `memory.allowedPercent` (vmstorage, testbed) | 40      | Кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимают около 7 GiB, и `vmstorage` падает с OOMKilled (exit 137). При лимите 8Gi 40 % сжимают `tsid` и оставляют запас под merge частей и ingestion |
 
 ### Chaos-тест: отказ зоны `ru-central1-e`
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде с чартом 0.100.2 и шестью worker nodes (размещение узлов — в [`AGENTS.md`](AGENTS.md), раздел «Стенд»). На обоих узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс оставался доступен), а через 180 с сам снимал правила — без обращения к сети.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверяется на живом стенде с чартом 0.100.2 и шестью worker nodes (размещение узлов — в [`AGENTS.md`](AGENTS.md), раздел «Стенд»). На обоих узлах зоны `ru-central1-e` запускается привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывает `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс остаётся доступен), а через 180 с сам снимает правила — без обращения к сети.
 
-В зоне `ru-central1-e` на момент теста было 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
+В зоне `ru-central1-e` размещено 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
 
-Результаты окна 02:15:33–02:18:33 UTC:
+Результаты изоляции (180 с):
 
 | Проверка | Результат |
 | --- | --- |
-| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`, пробник внутри кластера в зоне a) | первые ~60–80 с запросы к Service получали таймаут: endpoints ещё включали Pod'ы изолированной зоны, `NodeNotReady` наступил в 02:16:17. После удаления endpoints — 204 до конца окна и после него |
-| Чтение через vmselect (`count(up)`) | после того же окна стабильно 72 ряда, 5xx не было |
-| Узлы зоны | оба узла ушли в `NotReady`, после снятия изоляции вернулись в `Ready` |
-| Контейнеры на изолированных узлах | 116 рестартов на 29 Pod'ах из-за провала liveness/readiness-проб (kubelet не мог достучаться до Pod IP): 9 приложений по 7–8 рестартов, `vmagent` и `vmalert` по 11, `vminsert`/`vmselect` по 4 |
-| Taint-eviction | контроллер успел инициировать удаление 5 Pod'ов, после возврата сети удаления отменены (`Cancelling deletion`) |
-| `vmstorage-2` в зоне e | оставался `Running`, `restartCount` = 0, после снятия изоляции продолжил работу |
+| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`, пробник внутри кластера в зоне a) | первые ~60–80 с запросы к Service получают таймаут: endpoints ещё включают Pod'ы изолированной зоны, `NodeNotReady` наступает через ~44 с. После удаления endpoints — 204 до конца окна и после него |
+| Чтение через vmselect (`count(up)`) | после того же окна стабильно 72 ряда, 5xx нет |
+| Узлы зоны | оба узла уходят в `NotReady`, после снятия изоляции возвращаются в `Ready` |
+| Контейнеры на изолированных узлах | 116 рестартов на 29 Pod'ах из-за провала liveness/readiness-проб (kubelet не может достучаться до Pod IP): 9 приложений по 7–8 рестартов, `vmagent` и `vmalert` по 11, `vminsert`/`vmselect` по 4 |
+| Taint-eviction | контроллер инициирует удаление 5 Pod'ов, после возврата сети удаления отменяются (`Cancelling deletion`) |
+| `vmstorage-2` в зоне e | остаётся `Running`, `restartCount` = 0, после снятия изоляции продолжает работу |
 
-Запись и чтение не прервались, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжали работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же произойдёт с Pod'ами на потерянных узлах, а taint-eviction сработает, если отказ продлится дольше `tolerationSeconds` (по умолчанию 300 с).
+Запись и чтение не прерываются, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжают работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же происходит с Pod'ами на потерянных узлах, а taint-eviction срабатывает, если отказ длится дольше `tolerationSeconds` (по умолчанию 300 с).
 
-Ограничение, найденное при первой установке: обе реплики Alertmanager оказались в одной зоне `ru-central1-d` — зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоял. Причина была не только в `ScheduleAnyway`: `labelSelector` указывал на `app.kubernetes.io/name: alertmanager`, а Pod'ы оператор помечает `app.kubernetes.io/name: vmalertmanager`, поэтому ограничение не применялось вообще. Исправлено в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14): селектор исправлен, spread стал жёстким (`DoNotSchedule`), реплик три — по одной в каждой зоне. `WaitForFirstConsumer` у `yc-network-ssd` гарантирует, что диск создаётся в зоне уже выбранного Pod'а, и `Pending` из-за привязки PV не возникает. Проверено на стенде: `vmalertmanager-0/1/2` в зонах a/e/d, PDB `minAvailable: 2`.
+Ограничение раскладки Alertmanager: зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоит, поэтому обе реплики могут оказаться в одной зоне `ru-central1-d`. Причина не только в `ScheduleAnyway`: `labelSelector` указывает на `app.kubernetes.io/name: alertmanager`, а Pod'ы оператор помечает `app.kubernetes.io/name: vmalertmanager`, поэтому ограничение не применяется вообще. Конфигурация из [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14): селектор указывает на `app.kubernetes.io/name: vmalertmanager`, spread жёсткий (`DoNotSchedule`), реплик три — по одной в каждой зоне. `WaitForFirstConsumer` у `yc-network-ssd` гарантирует, что диск создаётся в зоне уже выбранного Pod'а, и `Pending` из-за привязки PV не возникает. На стенде `vmalertmanager-0/1/2` в зонах a/e/d, PDB `minAvailable: 2`.
 
-При обновлении уже работающего стенда одной правки values недостаточно: PVC, созданный прошлой раскладкой, остаётся привязанным к старой зоне, и новый Pod с `DoNotSchedule` встанет `Pending` с `didn't match PersistentVolume's node affinity`. В этом случае нужно удалить PVC реплики, которая не встаёт (`kubectl delete pvc -n vmks <claim>`), — оператор создаст его заново в зоне выбранного Pod'а. На чистой установке этого шага нет.
+При обновлении уже работающего стенда одной правки values недостаточно: существующий PVC остаётся привязанным к старой зоне, и новый Pod с `DoNotSchedule` остаётся `Pending` с `didn't match PersistentVolume's node affinity`. В этом случае нужно удалить PVC реплики, которая не встаёт (`kubectl delete pvc -n vmks <claim>`), — оператор создаст его заново в зоне выбранного Pod'а. На чистой установке этого шага нет.
 
 #### Два метода отказа зоны
 
@@ -359,39 +359,39 @@ chaos/nlb-zone.sh --zone ru-central1-e --yes
 
 Скрипт определяет id балансировщика по публичному IP Traefik (`terraform output ingress_public_ip`; поиск идёт по каталогу кластера, потому что профиль `yc` может смотреть в другой), держит зону отключённой `--nlb-hold` секунд (по умолчанию 180) и возвращает её обратно, соблюдая ограничение YC «не чаще раза в две минуты». `ru-central1-d` запрещена: там master. Через NLB выходят только Grafana, vmselect/vmui, vmalert и alertmanager — трафика метрик там нет, поэтому `nlb-zone.sh` не заменяет `zone-isolation.yaml`, а дополняет его (issue #17).
 
-#### Результаты `nlb-disable` (стенд 2026-12-14)
+#### Проверка `nlb-disable`
 
-Стенд с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-e`. Зона `ru-central1-e` была отключена на балансировщике с 06:25:43 по 06:28:43 UTC (`disable_zone_statuses`), четыре внешних FQDN опрашивались каждые 10 с:
+Стенд с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-e`. Зона `ru-central1-e` отключается на балансировщике на 3 минуты (`disable_zone_statuses`), четыре внешних FQDN опрашиваются каждые 10 с:
 
 | Проверка | Результат |
 | --- | --- |
 | `grafana_url`, `vmselect_url`, `vmalert_url`, `alertmanager_url` | 48 из 48 ответов `200`, 70–150 ms; после возврата зоны — тоже `200` |
-| Узлы зоны e | оба `Ready` всё окно, `NotReady` не было |
+| Узлы зоны e | оба `Ready` всё окно, `NotReady` не возникает |
 | Pod'ы Traefik в зонах a и e | `Running`, `restartCount` = 0 |
 | Pod'ы `vmks` | 32 `Running`, рестартов и eviction нет |
 | Состояние отключения | только в `disable_zone_statuses` (`allocation_policy` у балансировщика, созданного cloud-controller-manager, остаётся пустым) |
 
-Вывод: с двумя репликами Traefik отключение зоны на балансировщике больше не убирает весь внешний доступ — трафик уходит в живую зону. Но на метрики это по-прежнему не влияет: запись через `vminsert`, скрейпинг и оценка правил идут внутри кластера, через NLB проходит только UI/API. Поэтому `nlb-zone.sh` — проверка внешнего маршрута, а не замена `zone-isolation.yaml`. С одной репликой Traefik (как было до issue #17) отключение зоны с подом Traefik ломало и сбор снапшотов через `vmselect_url` — это и была причина, по которой метод раньше не давал полезного сигнала (issue #24).
+Вывод: с двумя репликами Traefik отключение зоны на балансировщике не убирает весь внешний доступ — трафик уходит в живую зону. Но на метрики это по-прежнему не влияет: запись через `vminsert`, скрейпинг и оценка правил идут внутри кластера, через NLB проходит только UI/API. Поэтому `nlb-zone.sh` — проверка внешнего маршрута, а не замена `zone-isolation.yaml`. С одной репликой Traefik отключение зоны с её Pod'ом ломает и сбор снапшотов через `vmselect_url` — поэтому метод без второй реплики не даёт полезного сигнала (issue #24).
 
-Ограничение YC срабатывает жёстче, чем «раз в две минуты»: повторный `disable-zones` через 92 с вернул `ResourceExhausted: Rate limit exceeded`, поэтому пауза 130 с в скрипте — минимальная, а не гарантированная.
+Ограничение YC срабатывает жёстче, чем «раз в две минуты»: повторный `disable-zones` через 92 с возвращает `ResourceExhausted: Rate limit exceeded`, поэтому пауза 130 с в скрипте — минимальная, а не гарантированная.
 
 #### kube-state-metrics: две реплики и дедупликация
 
-Две реплики KSM дают по одной серии `kube_*` на Pod коллектора, и наборы лейблов различаются: адрес цели попадал в `instance`, а scrape-target добавлял ещё `pod` (имя Pod'а KSM). `dedup.minScrapeInterval: 20s` схлопывает только ряды с одинаковым набором лейблов, поэтому в `VMServiceScrape` для KSM добавлены `labeldrop` на `instance` и очистка `pod`, когда он равен имени Pod'а коллектора (у `kube_pod_*` лейбл `pod` — имя наблюдаемого Pod'а, его трогать нельзя).
+Две реплики KSM дают по одной серии `kube_*` на Pod коллектора, и наборы лейблов различаются: адрес цели попадает в `instance`, а scrape-target добавляет ещё `pod` (имя Pod'а KSM). `dedup.minScrapeInterval: 20s` схлопывает только ряды с одинаковым набором лейблов, поэтому в `VMServiceScrape` для KSM добавлены `labeldrop` на `instance` и очистка `pod`, когда он равен имени Pod'а коллектора (у `kube_pod_*` лейбл `pod` — имя наблюдаемого Pod'а, его трогать нельзя).
 
-Проверено на стенде: `count(kube_node_info)` = 6 при шести узлах (без правил — 12, `max(count by (node))` = 2), `avg(count_over_time(kube_node_info[1m]))` = 3, то есть по одному отсчёту на 20 с; `count(kube_pod_info)` = число Pod'ов без удвоения. Рестарт одного Pod'а KSM при двух репликах не дал пропуска: на каждом узле по 5 отсчётов за 2 минуты, как и до рестарта. Контрольный опыт с одной репликой дал 4 отсчёта вместо 5 — пропуск около одного интервала скрейпа, ради которого вторая реплика и нужна (issue #16, #21).
+На стенде `count(kube_node_info)` = 6 при шести узлах (без правил — 12, `max(count by (node))` = 2), `avg(count_over_time(kube_node_info[1m]))` = 3, то есть по одному отсчёту на 20 с; `count(kube_pod_info)` = число Pod'ов без удвоения. Рестарт одного Pod'а KSM при двух репликах не даёт пропуска: на каждом узле по 5 отсчётов за 2 минуты, как и до рестарта. С одной репликой получается 4 отсчёта вместо 5 — пропуск около одного интервала скрейпа, ради которого вторая реплика и нужна (issue #16, #21).
 
 #### Drain узла: что переезжает, а что ждёт возврата
 
-Отдельная проверка requests (issue #20) — drain одного worker-узла: `kubectl drain --ignore-daemonsets --delete-emptydir-data` на узле зоны `ru-central1-d`, где стояли `vmstorage-5` и `vmselect-1`.
+Отдельная проверка requests (issue #20) — drain одного worker-узла: `kubectl drain --ignore-daemonsets --delete-emptydir-data` на узле зоны `ru-central1-d`, где работают `vmstorage-5` и `vmselect-1`.
 
-| Что произошло | Результат |
+| Что происходит | Результат |
 | --- | --- |
-| Eviction | PDB разрешили вытеснение: `vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1` |
-| Stateless-компоненты (`vmagent`, `vmalert`, `vmalertmanager`, `kube-state-metrics`, оператор) | переехали, `Running` в течение минуты; PDB `minAvailable: 1` по KSM не нарушался |
-| `vmselect-1`, `vmstorage-5` | остались `Pending`: `didn't match pod topology spread constraints` / `PersistentVolume's node affinity` |
+| Eviction | PDB разрешают вытеснение: `vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1` |
+| Stateless-компоненты (`vmagent`, `vmalert`, `vmalertmanager`, `kube-state-metrics`, оператор) | переезжают, `Running` в течение минуты; PDB `minAvailable: 1` по KSM не нарушается |
+| `vmselect-1`, `vmstorage-5` | остаются `Pending`: `didn't match pod topology spread constraints` / `PersistentVolume's node affinity` |
 | Свободные ресурсы на остальных узлах | 48–57 % CPU requests, 26–31 % memory requests — места хватает, дело не в capacity |
-| После `kubectl uncordon` | все 32 Pod'а `Running` за ~20 с, `vmcluster` вернулся из `expanding` в `operational` |
+| После `kubectl uncordon` | все 32 Pod'а возвращаются в `Running` за ~20 с, `vmcluster` переходит из `expanding` в `operational` |
 
 Причина `Pending` не в requests: диск `vmstorage`/`vmselect` — зональный `yc-network-ssd`/`yc-network-hdd`, он пускает Pod только в свою зону, а жёсткий spread по `kubernetes.io/hostname` (`DoNotSchedule`) требует по одному Pod'у на узел. В зоне d два узла, второй уже занят такой же репликой, поэтому новой Pod'у некуда встать до возврата узла. Это цена `DoNotSchedule` из issue #23: drain узла с `vmstorage`/`vmselect` не переносит данные, а ждёт возврата узла, и планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
 
@@ -399,7 +399,7 @@ chaos/nlb-zone.sh --zone ru-central1-e --yes
 
 Тяжёлая часть (высококардинальные метрики и 20 тяжёлых `ExtraAlert0xx`) **всегда активна** — отдельного «второго режима» нет. Параметризация кардинальности — через `app.cardinality.*` в [`chart/values.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/values.yaml) или env в `scripts/deploy_and_snapshot.py` (`APP_TENANTS`, `APP_ROUTES`, `APP_HIST_BUCKETS`, `APP_REGION`, `APP_VERSION`); число тяжёлых правил — `alerts.extra.count` (по умолчанию 40, из них 20 тяжёлых).
 
-Фактический run шёл на «средней» кардинальности `APP_TENANTS=5`, `APP_ROUTES=10` с одним `region` (~6 250 рядов/app по `app_requests_total`), поэтому измеренное потребление CPU/RAM отражает стоимость оценки правил на **низкокардинальных** метриках с `job`-фильтром до одного release. Для трёх `region` и для «высокой» ступени (`APP_TENANTS=50`) результаты следует перепроверять отдельно — load на query engine будет существенно выше.
+Замеры идут на «средней» кардинальности `APP_TENANTS=5`, `APP_ROUTES=10` с одним `region` (~6 250 рядов/app по `app_requests_total`), поэтому измеренное потребление CPU/RAM отражает стоимость оценки правил на **низкокардинальных** метриках с `job`-фильтром до одного release. Для трёх `region` и для «высокой» ступени (`APP_TENANTS=50`) результаты следует перепроверять отдельно — load на query engine будет существенно выше.
 
 Все 15 000 правил построены по единому шаблону — прямое сравнение результата PromQL-выражения с threshold (`expr > N`). В шаблоне чарта ([`chart/templates/vmrule.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chart/templates/vmrule.yaml)) 20 из 40 `ExtraAlert0xx` используют тяжёлые классы PromQL: subqueries (`[5m:1m]`), joins (`group_left`/`on(...)`), `label_join`/`label_replace`, `histogram_quantile` по высококардинальной оси (`sum by (le, tenant_id, route[, status_code])`), `quantile_over_time`/`stddev_over_time`/`predict_linear`. Распределение функций по правилам:
 
@@ -434,15 +434,15 @@ chaos/nlb-zone.sh --zone ru-central1-e --yes
 
 **1. Как рост числа правил влияет на CPU и память** `vmalert`, `vmselect`, `vmstorage`, `vminsert` и `vmagent`**?**
 
-Потребление растёт во всех компонентах data plane. На участке ~500–15 000 правил CPU `vmstorage` вырос с 72m до 3354m, `vmalert` — с 10m до 1177m (пик 1835m на ~10 000), `vmagent` — с 76m до 1327m; `vmselect` и `vminsert` остаются заметно ниже. Память `vmstorage` выросла с ~651 MiB до ~5348 MiB при лимите 6 Gi на момент run, `vmalert` — с ~54 MiB до ~2353 MiB. Рост `vmalert` на ~10 000 совпадает с первым массовым пересбором ConfigMap и restart `vmalert`.
+Потребление растёт во всех компонентах data plane. На участке ~500–15 000 правил CPU `vmstorage` растёт с 72m до 3354m, `vmalert` — с 10m до 1177m (пик 1835m на ~10 000), `vmagent` — с 76m до 1327m; `vmselect` и `vminsert` остаются заметно ниже. Память `vmstorage` растёт с ~651 MiB до ~5348 MiB при лимите 6 Gi, `vmalert` — с ~54 MiB до ~2353 MiB. Рост `vmalert` на ~10 000 совпадает с первым массовым пересбором ConfigMap и restart `vmalert`.
 
 **2. Где возникает узкое место и что меняет** `concurrency: 4`**?**
 
-Узкое место смещается от `vmalert` к data plane: цикл оценки группы на ~10 000 сократился с 52.08 до 3.78 с, на ~15 000 — с 298.83 до 107.29 с. Выше ~15 000 `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
+Узкое место смещается от `vmalert` к data plane: с `concurrency: 4` цикл оценки группы на ~10 000 сокращается с 52.08 до 3.78 с, на ~15 000 — с 298.83 до 107.29 с. Выше ~15 000 `vm_concurrent_select_current` залипает на 128, CPU `vmstorage` работает на пределе, а подъём `search.maxConcurrentRequests` у `vmselect` до 256 приводит к 5-минутным таймаутам запросов. Увеличивать параллелизм без запаса CPU на `vmstorage` бессмысленно.
 
 **3. Как ведут себя очереди и таймауты?**
 
-При дефолтном `search.maxConcurrentRequests = 2` параллельная нагрузка от `vmalert` даёт 429 (vmselect) / 503 (vmstorage) и `couldn't start executing in 10s`. В testbed лимит поднят до 128 на обоих компонентах, `search.maxQueueDuration` — 60s, `search.maxQueryDuration` — 300s. `memory.allowedPercent: 40` останавливает OOMKilled у `vmstorage`, но уменьшает кэши; это компромисс, а не решение.
+При дефолтном `search.maxConcurrentRequests = 2` параллельная нагрузка от `vmalert` даёт 429 (vmselect) / 503 (vmstorage) и `couldn't start executing in 10s`. В testbed лимит — 128 на обоих компонентах, `search.maxQueueDuration` — 60s, `search.maxQueryDuration` — 300s. `memory.allowedPercent: 40` останавливает OOMKilled у `vmstorage`, но уменьшает кэши; это компромисс, а не решение.
 
 **4. Нагружает ли `VMRule` control plane и почему пересоздаётся `vmalert`?**
 
@@ -454,18 +454,18 @@ Control plane не является узким местом: RPS API server ст
 
 **6. Переживает ли кластер отказ зоны `ru-central1-e`?**
 
-Да, на кворуме 2/3: изоляция обоих узлов зоны на 180 с (включая `vmstorage-2`) не прервала запись и чтение после удаления endpoints. Pod'ы на изолированных узлах рестартовали из-за проб — 116 рестартов на 29 Pod'ах, — но `vmstorage-2` пережил изоляцию без рестарта (`restartCount` = 0). Обе реплики Alertmanager тогда стояли в одной зоне — это закрыто в [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14) (теперь три реплики по зонам).
+Да, на кворуме 2/3: изоляция обоих узлов зоны на 180 с (включая `vmstorage-2`) не прерывает запись и чтение после удаления endpoints. Pod'ы на изолированных узлах рестартуют из-за проб — 116 рестартов на 29 Pod'ах, — но `vmstorage-2` переживает изоляцию без рестарта (`restartCount` = 0). Alertmanager развёрнут тремя репликами по зонам ([issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14)), поэтому раскладка обеих реплик в одной зоне исключена.
 
 **7. Чем `nlb-disable` отличается от сетевой изоляции и что показывает drain?**
 
-`nlb-disable` проверяет только внешний маршрут: отключение зоны `ru-central1-e` на NLB Traefik на 3 минуты при двух репликах Traefik не дало ни одного 5xx (48 из 48 ответов `200`, 70–150 ms), узлы и Pod'ы остались `Ready`/`Running`, рестартов не было. Кворум `vmstorage` проверяется только сетевой изоляцией. Drain узла: stateless-компоненты переехали за минуту, а `vmselect`/`vmstorage` остались `Pending` из-за зонального диска и жёсткого spread по узлам; после `uncordon` все 32 Pod'а вернулись за ~20 с. Планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
+`nlb-disable` проверяет только внешний маршрут: отключение зоны `ru-central1-e` на NLB Traefik на 3 минуты при двух репликах Traefik не даёт ни одного 5xx (48 из 48 ответов `200`, 70–150 ms), узлы и Pod'ы остаются `Ready`/`Running`, рестартов нет. Кворум `vmstorage` проверяется только сетевой изоляцией. Drain узла: stateless-компоненты переезжают за минуту, а `vmselect`/`vmstorage` остаются `Pending` из-за зонального диска и жёсткого spread по узлам; после `uncordon` все 32 Pod'а возвращаются за ~20 с. Планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
 
-### Что осталось за кадром
+### Что не проверено
 
-- Полный прогон выше ~15 000 правил не снят: нужен повтор с исправленными `QUERIES` и запасом CPU на `vmstorage` — см. [TODO.md](TODO.md).
-- `memory.allowedPercent: 40` — компромисс; сравнение с `memory.allowedBytes` и большим лимитом не проводилось.
-- Число алертов снижено до 15 000, load-профиль изменился — параметры и ресурсы стоит пересмотреть в сторону уменьшения.
-- Метрики тяжёлого профиля не экспортируются используемой версией VictoriaMetrics и заменены аналогами — см. «Куда делись метрики».
+- Полного прогона выше ~15 000 правил нет: нужен повтор с исправленными `QUERIES` и запасом CPU на `vmstorage` — см. [TODO.md](TODO.md).
+- `memory.allowedPercent: 40` — компромисс; сравнения с `memory.allowedBytes` и большим лимитом нет.
+- Целевой профиль — 15 000 алертов; параметры и ресурсы стоит пересмотреть в сторону уменьшения.
+- Метрики тяжёлого профиля не экспортируются используемой версией VictoriaMetrics, вместо них используются аналоги — см. «Куда делись метрики».
 
 ### Куда делись метрики (`vm_rows_scanned_total`, `vmalert_evaluation_duration_seconds`, `vmalert_evaluations_total`)
 
@@ -477,8 +477,8 @@ Control plane не является узким местом: RPS API server ст
 
 Для диагностики насыщения vmselect доступны `vm_concurrent_select_current`, `vm_concurrent_select_capacity`, `vm_concurrent_select_limit_reached_total`, `vm_concurrent_select_limit_timeout_total`, а счётчики кэшей — `vm_cache_requests_total`/`vm_cache_misses_total`.
 
-### Почему пересоздавался vmalert
+### Почему пересоздаётся vmalert
 
-`vmalert` пересоздавался не сам по себе, а по вине `victoria-metrics-operator`. Reconcile-цикл operator'а собирает все `VMRule` и упаковывает их в ConfigMap'ы `vm-<vmalert-name>-rulefiles-<i>`; при росте количества правил объём сжатых правил превышает `ConfigDataBudgetBytes` (по умолчанию 512 KiB), и operator **добавляет новый ConfigMap**. Эти ConfigMap монтируются в Pod `vmalert` как `volume`/`volumeMount`, поэтому появление нового ConfigMap меняет спецификацию Pod'а — operator делает rolling restart `vmalert`. Если число ConfigMap'ов не меняется, обновления подхватываются через SIGHUP без restart.
+`vmalert` пересоздаётся не сам по себе, а по вине `victoria-metrics-operator`. Reconcile-цикл operator'а собирает все `VMRule` и упаковывает их в ConfigMap'ы `vm-<vmalert-name>-rulefiles-<i>`; при росте количества правил объём сжатых правил превышает `ConfigDataBudgetBytes` (по умолчанию 512 KiB), и operator **добавляет новый ConfigMap**. Эти ConfigMap монтируются в Pod `vmalert` как `volume`/`volumeMount`, поэтому появление нового ConfigMap меняет спецификацию Pod'а — operator делает rolling restart `vmalert`. Если число ConfigMap'ов не меняется, обновления подхватываются через SIGHUP без restart.
 
 То есть при росте числа правил restarts `vmalert` — штатное следствие ступенчатого добавления `rulefiles-*`, а не сбой. Это же объясняет сброс счётчиков `rate()` и временные всплески CPU/memory `vmalert` (после restart он заново читает `ALERTS_FOR_STATE` и восстанавливает состояние). Митигация — контролируемый темп apply (батчи) или GitOps, а также увеличение `ConfigDataBudgetBytes`, чтобы бакеты менялись реже.
