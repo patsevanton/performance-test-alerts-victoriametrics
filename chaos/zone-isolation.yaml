@@ -65,7 +65,7 @@ spec:
       tolerations:
         - operator: Exists
       nodeSelector:
-        topology.kubernetes.io/zone: ru-central1-e
+        topology.kubernetes.io/zone: ru-central1-f
       containers:
         - name: isolate
           image: alpine:3.20
@@ -73,7 +73,7 @@ spec:
             privileged: true
           env:
             - name: CHAOS_ZONE
-              value: ru-central1-e
+              value: ru-central1-f
             - name: CHAOS_SECONDS
               value: "180"
           command: ["/bin/sh", "/scripts/isolate.sh"]

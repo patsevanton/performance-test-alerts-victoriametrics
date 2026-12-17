@@ -34,9 +34,9 @@ resource "yandex_kubernetes_cluster" "vmalert" {
     regional {
       region = "ru-central1" # Регион размещения мастера (3 зоны отказоустойчивости)
 
-      # Региональный master требует ровно три зоны. Берём a/d/e, как в остальных
+      # Региональный master требует ровно три зоны. Берём a/d/f, как в остальных
       # кластерах этого облака: ru-central1-b выключена и не принимает новые
-      # ресурсы, а мастер в ru-central1-e создаётся штатно.
+      # ресурсы, а мастер в ru-central1-f создаётся штатно.
       location {
         zone      = local.subnet_a_zone # Зона размещения мастера
         subnet_id = local.subnet_a_id   # Подсеть для мастера
@@ -48,8 +48,8 @@ resource "yandex_kubernetes_cluster" "vmalert" {
       }
 
       location {
-        zone      = local.subnet_e_zone # Зона размещения мастера
-        subnet_id = local.subnet_e_id   # Подсеть для мастера
+        zone      = local.subnet_f_zone # Зона размещения мастера
+        subnet_id = local.subnet_f_id   # Подсеть для мастера
       }
     }
 
@@ -86,21 +86,21 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
       # (15 000 правил), это ~350 Pod'ов против 6 × 110 = 660 pod slots.
       # Меньше узлов — дешевле тестbed; если ресурсов не хватит, это будет видно
       # по Pending/CPU-throttling и группу можно расширить.
-      # Раскладка по зонам a/d/e — 2 / 2 / 2; при увеличении проверять квоту ядер
-      # (в ru-central1-e она ограничена: [RESOURCE_EXHAUSTED] limit on maximum
-      # number of cores has exceeded for zone "ru-central1-e").
+      # Раскладка по зонам a/d/f — 2 / 2 / 2; при увеличении проверять квоту ядер
+      # (в ru-central1-f она ограничена: [RESOURCE_EXHAUSTED] limit on maximum
+      # number of cores has exceeded for zone "ru-central1-f").
       size = 6 # число worker nodes
     }
   }
 
   allocation_policy {
     # Распределение worker nodes по трём зонам, чтобы реплики vmks и apps могли
-    # раскладываться по a/d/e и кластер переживал потерю одной зоны.
-    # Раньше в ru-central1-e не хватало capacity под worker nodes: перед apply
+    # раскладываться по a/d/f и кластер переживал потерю одной зоны.
+    # Раньше в ru-central1-f не хватало capacity под worker nodes: перед apply
     # проверить, что зона принимает новые ресурсы (terraform plan / YC console).
     location { zone = local.subnet_a_zone }
     location { zone = local.subnet_d_zone }
-    location { zone = local.subnet_e_zone }
+    location { zone = local.subnet_f_zone }
   }
 
   instance_template {
@@ -117,7 +117,7 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
       subnet_ids = [
         local.subnet_a_id,
         local.subnet_d_id,
-        local.subnet_e_id
+        local.subnet_f_id
       ]
     }
 

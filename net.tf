@@ -4,9 +4,9 @@ resource "yandex_vpc_network" "vmalert" {
 }
 
 # Подсеть в зоне "ru-central1-a".
-# Рабочие зоны — ru-central1-a, ru-central1-d и ru-central1-e: ru-central1-b
+# Рабочие зоны — ru-central1-a, ru-central1-d и ru-central1-f: ru-central1-b
 # выключена ("zone ... is disabled. No new resources could be allocated"),
-# ru-central1-k недоступна. В ru-central1-e capacity под worker nodes ограничена,
+# ru-central1-k недоступна. В ru-central1-f capacity под worker nodes ограничена,
 # поэтому terraform apply может не создать там worker nodes (см. k8s.tf).
 # CIDR 10.0.1.0/24 в ru-central1-a уже занят подсетью elastic-chaos-a в этом же
 # облаке (проверка YC «Subnet CIDRs can not overlap» смотрит не только на сеть),
@@ -26,13 +26,13 @@ resource "yandex_vpc_subnet" "vmalert-d" {
   route_table_id = yandex_vpc_route_table.rt.id  # Маршрутизация исходящего трафика через NAT-шлюз
 }
 
-# Подсеть в зоне "ru-central1-e".
+# Подсеть в зоне "ru-central1-f".
 # Региональный master требует ровно три зоны, и группа worker nodes теперь тоже
-# распределена по a/d/e. Зона e — самая рискованная по capacity: если облако
+# распределена по a/d/f. Зона f — самая рискованная по capacity: если облако
 # не даёт ресурсы, worker nodes в ней останутся в статусе provisioning/error.
-resource "yandex_vpc_subnet" "vmalert-e" {
+resource "yandex_vpc_subnet" "vmalert-f" {
   v4_cidr_blocks = ["10.0.3.0/24"]               # CIDR блок для подсети (IP-диапазон)
-  zone           = "ru-central1-e"               # Зона, где будет размещена подсеть
+  zone           = "ru-central1-f"               # Зона, где будет размещена подсеть
   network_id     = yandex_vpc_network.vmalert.id # ID сети, к которой будет привязана подсеть
   route_table_id = yandex_vpc_route_table.rt.id  # Маршрутизация исходящего трафика через NAT-шлюз
 }

@@ -17,7 +17,7 @@
 # Для этого остаются chaos/zone-isolation.yaml и остановка ВМ.
 #
 # Использование:
-#   chaos/nlb-zone.sh --zone ru-central1-e --yes
+#   chaos/nlb-zone.sh --zone ru-central1-f --yes
 #   chaos/nlb-zone.sh --zone ru-central1-a --nlb-hold 300
 #
 # Флаги:
@@ -62,7 +62,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$ZONE" ] || die "нужен --zone (например ru-central1-e)"
+[ -n "$ZONE" ] || die "нужен --zone (например ru-central1-f)"
 case "$ZONE" in
   ru-central1-d|ru-central1-b|ru-central1-k)
     die "зона $ZONE не подходит: в d control plane, b и k выключены" ;;
