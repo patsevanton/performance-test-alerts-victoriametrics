@@ -10,10 +10,10 @@
 
 Факты о размещении стенда живут только в этом разделе. В README их не дублировать: читателю статьи не нужны зоны, платформа узлов и квоты, ему нужны адреса и версии.
 
-- Worker nodes: 6 × `standard-v3` 8 vCPU / 32 ГБ, `preemptible`, по 2 в зонах `ru-central1-a`, `ru-central1-d`, `ru-central1-e` (`k8s.tf`).
-- Региональный master размещён в тех же трёх зонах a/d/e.
-- Новые ресурсы создавать только в `ru-central1-a`, `ru-central1-d`, `ru-central1-e`. `ru-central1-b` выключена и не принимает новые ресурсы, `ru-central1-k` недоступна. Статус `UP` в `yc compute zone list` не означает, что зона пригодна для работы.
-- Зона `ru-central1-e` ограничена по capacity: расширение группы узлов проверять `terraform plan` — возможен `RESOURCE_EXHAUSTED ... for zone "ru-central1-e"`.
+- Worker nodes: 6 × `standard-v3` 8 vCPU / 32 ГБ, `preemptible`, по 2 в зонах `ru-central1-a`, `ru-central1-d`, `ru-central1-f` (`k8s.tf`).
+- Региональный master размещён в тех же трёх зонах a/d/f.
+- Новые ресурсы создавать только в `ru-central1-a`, `ru-central1-d`, `ru-central1-f`. `ru-central1-b` выключена и не принимает новые ресурсы, `ru-central1-k` недоступна. Статус `UP` в `yc compute zone list` не означает, что зона пригодна для работы.
+- Зона `ru-central1-f` ограничена по capacity: расширение группы узлов проверять `terraform plan` — возможен `RESOURCE_EXHAUSTED ... for zone "ru-central1-f"`.
 - У worker nodes нет публичных IP (`network_interface.nat = false`), исходящий трафик идёт через NAT-шлюз и таблицу маршрутов (`net.tf`). Публичный адрес есть только у балансировщика Traefik; из него через `sslip.io` формируются FQDN Grafana, vmselect, vmalert и alertmanager.
 - Стенд тестируется в каталоге `perf-vika` (`b1g88nn704e7rhif00k8`) облака `ru-cloud` (`b1gn7suaso5tjjf06q1u`). Новый каталог не создавать.
 - Если узел или Pod не отвечает на уровне TCP/IP (`ping`, `nc`, `kubectl exec`), либо образ не скачивается из-за блокировок реестра, сначала пересоздавать стенд (`terraform destroy` + `terraform apply`), а уже потом искать причину: после правок сети это быстрее.

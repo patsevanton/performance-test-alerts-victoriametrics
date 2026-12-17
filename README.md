@@ -4,7 +4,7 @@
 
 Это стенд для одного вопроса: **как рост числа правил в `VMRule` нагружает кластер VictoriaMetrics и какие ориентиры по CPU, памяти и параллелизму запросов это даёт для capacity planning?** Стенд поднимает `victoria-metrics-k8s-stack` в Yandex Managed Kubernetes: `VMCluster` хранит ряды, `vmalert` оценивает правила и пишет состояние алертов обратно в TSDB, а `victoria-metrics-operator` синхронизирует `VMRule` из Kubernetes API в ConfigMap'ы и пересоздаёт Pod'ы `vmalert`.
 
-Нагрузку создают 300 экземпляров приложения, каждый со своими метриками и 50 правилами. Отдельно проверяется устойчивость кластера: отказ зоны `ru-central1-e` сетевой изоляцией узлов ([`chaos/zone-isolation.yaml`](chaos/zone-isolation.yaml)) и отключением зоны на NLB ([`chaos/nlb-zone.sh`](chaos/nlb-zone.sh)), а также drain узла.
+Нагрузку создают 300 экземпляров приложения, каждый со своими метриками и 50 правилами. Отдельно проверяется устойчивость кластера: отказ зоны `ru-central1-f` сетевой изоляцией узлов ([`chaos/zone-isolation.yaml`](chaos/zone-isolation.yaml)) и отключением зоны на NLB ([`chaos/nlb-zone.sh`](chaos/nlb-zone.sh)), а также drain узла.
 
 Задача — не «уронить», а измерить: как растут CPU, память, RPS и время оценки правил, сохраняется ли запись и чтение при отказе зоны и где возникает узкое место.
 
@@ -17,7 +17,7 @@ Reliable snapshots доступны только до threshold ~15 000 прав
 3. **Как ведут себя очереди и таймауты** `vmselect` и `vmstorage`, когда параллельных запросов становится больше?
 4. **Нагружает ли массовое применение `VMRule` control plane** — `kube-apiserver` и `victoria-metrics-operator` — и почему пересоздаётся `vmalert`?
 5. **Сохраняется ли оценка правил и состояние алертов** (pending/firing) при restart `vmalert` и какова цена восстановления?
-6. **Переживает ли кластер отказ зоны** `ru-central1-e` на кворуме 2/3, и что происходит с Pod'ами и метриками?
+6. **Переживает ли кластер отказ зоны** `ru-central1-f` на кворуме 2/3, и что происходит с Pod'ами и метриками?
 7. **Чем `nlb-disable` отличается от сетевой изоляции зоны** и что показывает drain узла?
 
 Ответы — в заключении, после разбора стенда и результатов замеров.
@@ -58,7 +58,7 @@ kubectl get secret vmks-grafana -n vmks -o jsonpath='{.data.admin-password}' | b
 
 ### Топология стека
 
-Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-e` через `topologySpreadConstraints` (`maxSkew: 1`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него. У компонентов `VMCluster` (`vmstorage`, `vmselect`, `vminsert`) и у `alertmanager` зональный spread строгий — `whenUnsatisfiable: DoNotSchedule` (issue #14, #23): при `ScheduleAnyway` планировщик вправе собрать реплики в одной зоне, и потеря зоны уносит их вместе. Зональные PV при этом не мешают: storage class `yc-network-ssd` в Yandex Managed K8s создаётся с `volumeBindingMode: WaitForFirstConsumer`, поэтому диск создаётся в зоне уже выбранного Pod'а. У `vmalert`, `vmagent`, `victoria-metrics-operator` и `kube-state-metrics` остаётся `ScheduleAnyway`: дисков у них нет, а capacity зоны e ограничена (см. [`AGENTS.md`](AGENTS.md), раздел «Стенд»), и `Pending` там дороже риска.
+Все многоподные компоненты разложены по зонам `ru-central1-a/-d/-f` через `topologySpreadConstraints` (`maxSkew: 1`); CRD `VMAlert` поддерживает это поле, поэтому `vmalert` тоже размещается через него. У компонентов `VMCluster` (`vmstorage`, `vmselect`, `vminsert`) и у `alertmanager` зональный spread строгий — `whenUnsatisfiable: DoNotSchedule` (issue #14, #23): при `ScheduleAnyway` планировщик вправе собрать реплики в одной зоне, и потеря зоны уносит их вместе. Зональные PV при этом не мешают: storage class `yc-network-ssd` в Yandex Managed K8s создаётся с `volumeBindingMode: WaitForFirstConsumer`, поэтому диск создаётся в зоне уже выбранного Pod'а. У `vmalert`, `vmagent`, `victoria-metrics-operator` и `kube-state-metrics` остаётся `ScheduleAnyway`: дисков у них нет, а capacity зоны f ограничена (см. [`AGENTS.md`](AGENTS.md), раздел «Стенд»), и `Pending` там дороже риска.
 
 - `vmcluster` с `replicationFactor: 3` и шестью `vmstorage` — по одному на узел (65 Gi `yc-network-ssd`, PDB `minAvailable: 4`, limits 8 CPU / 8Gi);
 - шесть `vmselect` (PDB `minAvailable: 4`, limits 4 CPU / 4Gi);
@@ -320,11 +320,11 @@ RPS API server почти не зависит от числа правил (~18�
 | `search.maxQueryDuration` (vmselect, testbed) | 300s   | Согласовано с `queryTimeout` datasource Grafana (300s), иначе обрезка раньше клиента                                                    |
 | `memory.allowedPercent` (vmstorage, testbed) | 40      | Кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимают около 7 GiB, и `vmstorage` падает с OOMKilled (exit 137). При лимите 8Gi 40 % сжимают `tsid` и оставляют запас под merge частей и ingestion |
 
-### Chaos-тест: отказ зоны `ru-central1-e`
+### Chaos-тест: отказ зоны `ru-central1-f`
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверяется на живом стенде с чартом 0.100.2 и шестью worker nodes (размещение узлов — в [`AGENTS.md`](AGENTS.md), раздел «Стенд»). На обоих узлах зоны `ru-central1-e` запускается привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывает `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс остаётся доступен), а через 180 с сам снимает правила — без обращения к сети.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверяется на живом стенде с чартом 0.100.2 и шестью worker nodes (размещение узлов — в [`AGENTS.md`](AGENTS.md), раздел «Стенд»). На обоих узлах зоны `ru-central1-f` запускается привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/blob/main/chaos/zone-isolation.yaml)), который через `iptables` отбрасывает `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла (петлевой интерфейс остаётся доступен), а через 180 с сам снимает правила — без обращения к сети.
 
-В зоне `ru-central1-e` размещено 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
+В зоне `ru-central1-f` размещено 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
 
 Результаты изоляции (180 с):
 
@@ -335,11 +335,11 @@ RPS API server почти не зависит от числа правил (~18�
 | Узлы зоны | оба узла уходят в `NotReady`, после снятия изоляции возвращаются в `Ready` |
 | Контейнеры на изолированных узлах | 116 рестартов на 29 Pod'ах из-за провала liveness/readiness-проб (kubelet не может достучаться до Pod IP): 9 приложений по 7–8 рестартов, `vmagent` и `vmalert` по 11, `vminsert`/`vmselect` по 4 |
 | Taint-eviction | контроллер taint-eviction в `kube-controller-manager` инициирует удаление 5 Pod'ов, после возврата сети удаления отменяются (`Cancelling deletion`) |
-| `vmstorage-2` в зоне e | остаётся `Running`, `restartCount` = 0, после снятия изоляции продолжает работу |
+| `vmstorage-2` в зоне f | остаётся `Running`, `restartCount` = 0, после снятия изоляции продолжает работу |
 
-Запись и чтение не прерываются, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжают работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же происходит с Pod'ами на потерянных узлах, а taint-eviction срабатывает, если отказ длится дольше `tolerationSeconds` (по умолчанию 300 с).
+Запись и чтение не прерываются, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжают работать на узлах вне зоны f. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт; при реальном отказе зоны то же происходит с Pod'ами на потерянных узлах, а taint-eviction срабатывает, если отказ длится дольше `tolerationSeconds` (по умолчанию 300 с).
 
-Ограничение раскладки Alertmanager: зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоит, поэтому обе реплики могут оказаться в одной зоне `ru-central1-d`. Причина не только в `ScheduleAnyway`: `labelSelector` указывает на `app.kubernetes.io/name: alertmanager`, а Pod'ы оператор помечает `app.kubernetes.io/name: vmalertmanager`, поэтому ограничение не применяется вообще. Конфигурация из [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14): селектор указывает на `app.kubernetes.io/name: vmalertmanager`, spread строгий (`DoNotSchedule`), реплик три — по одной в каждой зоне. `WaitForFirstConsumer` у `yc-network-ssd` гарантирует, что диск создаётся в зоне уже выбранного Pod'а, и `Pending` из-за привязки PV не возникает. На стенде `vmalertmanager-0/1/2` в зонах a/e/d, PDB `minAvailable: 2`.
+Ограничение раскладки Alertmanager: зональные PV из `volumeClaimTemplate` привязывают Pod'ы к зоне, а `topologySpreadConstraints` со `ScheduleAnyway` этому не противостоит, поэтому обе реплики могут оказаться в одной зоне `ru-central1-d`. Причина не только в `ScheduleAnyway`: `labelSelector` указывает на `app.kubernetes.io/name: alertmanager`, а Pod'ы оператор помечает `app.kubernetes.io/name: vmalertmanager`, поэтому ограничение не применяется вообще. Конфигурация из [issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14): селектор указывает на `app.kubernetes.io/name: vmalertmanager`, spread строгий (`DoNotSchedule`), реплик три — по одной в каждой зоне. `WaitForFirstConsumer` у `yc-network-ssd` гарантирует, что диск создаётся в зоне уже выбранного Pod'а, и `Pending` из-за привязки PV не возникает. На стенде `vmalertmanager-0/1/2` в зонах a/f/d, PDB `minAvailable: 2`.
 
 При обновлении уже работающего стенда одной правки values недостаточно: существующий PVC остаётся привязанным к старой зоне, и новый Pod с `DoNotSchedule` остаётся `Pending` с `didn't match PersistentVolume's node affinity`. В этом случае нужно удалить PVC реплики, которая не встаёт (`kubectl delete pvc -n vmks <claim>`), — оператор создаст его заново в зоне выбранного Pod'а. На чистой установке этого шага нет.
 
@@ -354,20 +354,20 @@ RPS API server почти не зависит от числа правил (~18�
 
 ```bash
 # отказ зоны на балансировщике: зона возвращается на EXIT/INT/TERM
-chaos/nlb-zone.sh --zone ru-central1-e --yes
+chaos/nlb-zone.sh --zone ru-central1-f --yes
 ```
 
 Скрипт определяет id балансировщика по публичному IP Traefik (`terraform output ingress_public_ip`; поиск идёт по каталогу кластера, потому что профиль `yc` может смотреть в другой), держит зону отключённой `--nlb-hold` секунд (по умолчанию 180) и возвращает её обратно, соблюдая ограничение YC «не чаще раза в две минуты». `ru-central1-d` запрещена: там master. Через NLB выходят только Grafana, vmselect/vmui, vmalert и alertmanager — трафика метрик там нет, поэтому `nlb-zone.sh` не заменяет `zone-isolation.yaml`, а дополняет его (issue #17).
 
 #### Проверка `nlb-disable`
 
-Стенд с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-e`. Зона `ru-central1-e` отключается на балансировщике на 3 минуты (`disable_zone_statuses`), четыре внешних FQDN опрашиваются каждые 10 с:
+Стенд с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-f`. Зона `ru-central1-f` отключается на балансировщике на 3 минуты (`disable_zone_statuses`), четыре внешних FQDN опрашиваются каждые 10 с:
 
 | Проверка | Результат |
 | --- | --- |
 | `grafana_url`, `vmselect_url`, `vmalert_url`, `alertmanager_url` | 48 из 48 ответов `200`, 70–150 ms; после возврата зоны — тоже `200` |
-| Узлы зоны e | оба `Ready` всё окно, `NotReady` не возникает |
-| Pod'ы Traefik в зонах a и e | `Running`, `restartCount` = 0 |
+| Узлы зоны f | оба `Ready` всё окно, `NotReady` не возникает |
+| Pod'ы Traefik в зонах a и f | `Running`, `restartCount` = 0 |
 | Pod'ы `vmks` | 32 `Running`, рестартов и eviction нет |
 | Состояние отключения | только в `disable_zone_statuses` (`allocation_policy` у балансировщика, созданного cloud-controller-manager, остаётся пустым) |
 
@@ -452,13 +452,13 @@ Control plane не является узким местом: RPS API server ст
 
 Да. `vmalert` пишет `ALERTS` и `ALERTS_FOR_STATE` в `VMCluster` через `remoteWrite`, а при старте один раз читает `ALERTS_FOR_STATE` через `remoteRead` и продолжает оценку. Две реплики `vmalert`, remoteRead/remoteWrite и Alertmanager в кластерном режиме восстанавливают состояние без потерь. Restart из-за нового ConfigMap — штатное следствие роста числа правил, а не сбой; он же обнуляет счётчики `rate()` и даёт временные всплески CPU/memory.
 
-**6. Переживает ли кластер отказ зоны `ru-central1-e`?**
+**6. Переживает ли кластер отказ зоны `ru-central1-f`?**
 
 Да, на кворуме 2/3: изоляция обоих узлов зоны на 180 с (включая `vmstorage-2`) не прерывает запись и чтение после удаления endpoints. Pod'ы на изолированных узлах рестартуют из-за проб — 116 рестартов на 29 Pod'ах, — но `vmstorage-2` переживает изоляцию без рестарта (`restartCount` = 0). Alertmanager развёрнут тремя репликами по зонам ([issue #14](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/14)), поэтому раскладка обеих реплик в одной зоне исключена.
 
 **7. Чем `nlb-disable` отличается от сетевой изоляции и что показывает drain?**
 
-`nlb-disable` проверяет только внешний маршрут: отключение зоны `ru-central1-e` на NLB Traefik на 3 минуты при двух репликах Traefik не даёт ни одного 5xx (48 из 48 ответов `200`, 70–150 ms), узлы и Pod'ы остаются `Ready`/`Running`, рестартов нет. Кворум `vmstorage` проверяется только сетевой изоляцией. Drain узла: stateless-компоненты переезжают за минуту, а `vmselect`/`vmstorage` остаются `Pending` из-за зонального диска и строгого spread по узлам; после `uncordon` все 32 Pod'а возвращаются за ~20 с. Планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
+`nlb-disable` проверяет только внешний маршрут: отключение зоны `ru-central1-f` на NLB Traefik на 3 минуты при двух репликах Traefik не даёт ни одного 5xx (48 из 48 ответов `200`, 70–150 ms), узлы и Pod'ы остаются `Ready`/`Running`, рестартов нет. Кворум `vmstorage` проверяется только сетевой изоляцией. Drain узла: stateless-компоненты переезжают за минуту, а `vmselect`/`vmstorage` остаются `Pending` из-за зонального диска и строгого spread по узлам; после `uncordon` все 32 Pod'а возвращаются за ~20 с. Планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».
 
 ### Что не проверено
 

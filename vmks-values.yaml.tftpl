@@ -72,7 +72,7 @@ vmcluster:
         # RF=3 и 6 node: переживаем потерю 2 node (одна зона) без потери кворума.
         minAvailable: 4
       # 6 реплик по 6 узлам: по одной на узел (тогда 8 vCPU узла целиком
-      # достаются vmstorage), по 2 в каждой зоне a/d/e.
+      # достаются vmstorage), по 2 в каждой зоне a/d/f.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -82,7 +82,7 @@ vmcluster:
               app.kubernetes.io/name: vmstorage
         # Зональный spread — строгий (issue #23): при ScheduleAnyway планировщик
         # вправе собрать оба Pod'а зоны в одной зоне, и тогда потеря зоны уносит
-        # 2 из 6 vmstorage. Раскладка 2 / 2 / 2 по a/d/e выполнима, потеря зоны
+        # 2 из 6 vmstorage. Раскладка 2 / 2 / 2 по a/d/f выполнима, потеря зоны
         # оставляет 4/6 node и кворум записи 2/3 при RF=3.
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
@@ -161,13 +161,13 @@ vmcluster:
       # потребление vmselect ~1–2 GiB, 4Gi дают запас ~2x.
       replicaCount: 6
       podDisruptionBudget:
-        # 6 реплик, раскладка 2 / 2 / 2 по зонам a/d/e. Потеря зоны оставляет
+        # 6 реплик, раскладка 2 / 2 / 2 по зонам a/d/f. Потеря зоны оставляет
         # 4 живых Pod'а, то есть minAvailable: 4 при отказе зоны не нарушается
         # (issue #23). Добровольный drain одного узла оставляет 5. При переходе
         # обратно на 4 реплики значение нужно опустить до 2: зона уносила бы
         # половину реплик, и PDB блокировал бы drain до возврата зоны.
         minAvailable: 4
-      # Раскладываем 6 реплик по зонам a/d/e и по одному Pod'у на узел:
+      # Раскладываем 6 реплик по зонам a/d/f и по одному Pod'у на узел:
       # без hostname-раскладки планировщик ставил по два vmselect на узел, и
       # узел с vmstorage (6.4 GiB) + двумя vmselect (3.8 + 2.3 GiB) уходил
       # за 13.2 GiB allocatable → kubelet вытеснял Pod'ы.
@@ -186,6 +186,17 @@ vmcluster:
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: vmselect
+      # Кэш vmselect на SSD: в зоне ru-central1-f квота HDD-дисков равна нулю,
+      # а запрос на её увеличение отклонён (YC предлагает SSD). Оставлять
+      # кэш на yc-network-hdd нельзя: Pod'ы vmselect в f висят в Pending.
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: yc-network-ssd
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 2Gi
       # При большом числе VMRule vmalert шлёт много запросов (restore ALERTS_FOR_STATE + eval).
       # Дефолт maxConcurrentRequests=2 даёт 429 и "couldn't start executing in 10s".
       # 128 на реплику: поднимать до 256 пробовали — без запаса CPU на vmstorage
@@ -334,7 +345,7 @@ kube-state-metrics:
   podDisruptionBudget:
     # Ключ читается субчартом kube-state-metrics как объект spec: без enabled.
     minAvailable: 1
-  # Мягкий зональный spread: в ru-central1-e capacity ограничена, строгий
+  # Мягкий зональный spread: в ru-central1-f capacity ограничена, строгий
   # DoNotSchedule мог бы оставить вторую реплику в Pending. PVC у KSM нет,
   # поэтому мягкая раскладка здесь не даёт зональной привязки.
   topologySpreadConstraints:
@@ -382,7 +393,7 @@ vmalert:
     evaluationInterval: "1m"
     podDisruptionBudget:
       minAvailable: 1
-    # 2 реплики: раскладываем по зонам a/d/e, чтобы потеря зоны не оставляла
+    # 2 реплики: раскладываем по зонам a/d/f, чтобы потеря зоны не оставляла
     # vmalert без живой реплики.
     topologySpreadConstraints:
       - maxSkew: 1
