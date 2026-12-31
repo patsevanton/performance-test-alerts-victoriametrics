@@ -49,7 +49,7 @@
 <text x="618" y="146" font-size="13" fill="#0f766e">●</text>
 <text x="630" y="146" font-size="12" fill="#475569">vminsert</text>
 <text x="738" y="146" font-size="13" fill="#6d28d9">●</text>
-<text x="750" y="146" font-size="12" fill="#475569">vmstorage</text>
+<text x="750" y="146" font-size="12" fill="#475569">vmstorage · 0.3</text>
 <line x1="544" y1="366.0" x2="920" y2="366.0" stroke="#e2e8f0" stroke-width="1"/>
 <text x="537" y="370.0" font-size="10.5" fill="#64748b" text-anchor="end">0</text>
 <line x1="544" y1="276.0" x2="920" y2="276.0" stroke="#e2e8f0" stroke-width="1"/>

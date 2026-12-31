@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 600" width="972" height="600" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <rect width="972" height="600" fill="#f8fafc"/>
+  <text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Два прогона: условия нельзя смешивать</text>
+  <text x="24.3" y="72" font-size="14" fill="#475569">Сопоставимые точки есть до ~15 000 правил, но различаются топология, версии, лимиты и назначение данных.</text>
+
+  <rect x="24" y="100" width="446" height="420" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="24" y="100" width="446" height="10" fill="#c2410c" rx="5"/>
+  <text x="40" y="140" font-size="12" fill="#c2410c" font-weight="700">ПРОГОН 1 · CPU / ПАМЯТЬ / RPS</text>
+  <text x="40" y="178" font-size="23" fill="#0f172a" font-weight="700">1699 приложений</text>
+  <text x="40" y="204" font-size="15" fill="#475569">84 950 правил</text>
+  <line x1="40" y1="224" x2="454" y2="224" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="40" y="252" font-size="12" fill="#64748b">Узлы</text>
+  <text x="40" y="274" font-size="14" fill="#0f172a" font-weight="700">32</text>
+  <text x="240" y="252" font-size="12" fill="#64748b">victoria-metrics-k8s-stack</text>
+  <text x="240" y="274" font-size="14" fill="#0f172a" font-weight="700">0.90.2</text>
+  <text x="40" y="310" font-size="12" fill="#64748b">search.maxConcurrentRequests</text>
+  <text x="40" y="332" font-size="14" fill="#0f172a" font-weight="700">32</text>
+  <text x="240" y="310" font-size="12" fill="#64748b">concurrency</text>
+  <text x="240" y="332" font-size="14" fill="#0f172a" font-weight="700">1</text>
+  <text x="40" y="368" font-size="12" fill="#64748b">Лимит памяти vmstorage</text>
+  <text x="40" y="390" font-size="14" fill="#0f172a" font-weight="700">6 Gi</text>
+  <text x="240" y="368" font-size="12" fill="#64748b">Достоверный участок</text>
+  <text x="240" y="390" font-size="14" fill="#0f172a" font-weight="700">~500–~15 000 правил</text>
+  <rect x="40" y="418" width="414" height="74" fill="#fff7ed" stroke="#fed7aa" stroke-width="1" rx="8"/>
+  <text x="54" y="442" font-size="11.5" fill="#9a3412" font-weight="700">Что даёт прогон</text>
+  <text x="54" y="464" font-size="12" fill="#7c2d12">CPU, память, RPS и операционные метрики</text>
+  <text x="54" y="483" font-size="12" fill="#7c2d12">на участке роста нагрузки</text>
+
+  <rect x="502" y="100" width="446" height="420" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="502" y="100" width="446" height="10" fill="#2563eb" rx="5"/>
+  <text x="518" y="140" font-size="12" fill="#2563eb" font-weight="700">ПРОГОН 2 · CONCURRENCY 4</text>
+  <text x="518" y="178" font-size="23" fill="#0f172a" font-weight="700">800 приложений</text>
+  <text x="518" y="204" font-size="15" fill="#475569">40 000 правил</text>
+  <line x1="518" y1="224" x2="932" y2="224" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="518" y="252" font-size="12" fill="#64748b">Узлы и зоны</text>
+  <text x="518" y="274" font-size="14" fill="#0f172a" font-weight="700">14: 5 / 5 / 4 в a / d / e</text>
+  <text x="742" y="252" font-size="12" fill="#64748b">victoria-metrics-k8s-stack</text>
+  <text x="742" y="274" font-size="14" fill="#0f172a" font-weight="700">0.99.1</text>
+  <text x="518" y="310" font-size="12" fill="#64748b">search.maxConcurrentRequests</text>
+  <text x="518" y="332" font-size="14" fill="#0f172a" font-weight="700">128 · пробовали 256</text>
+  <text x="742" y="310" font-size="12" fill="#64748b">concurrency</text>
+  <text x="742" y="332" font-size="14" fill="#0f172a" font-weight="700">4</text>
+  <text x="518" y="368" font-size="12" fill="#64748b">Лимит памяти vmstorage</text>
+  <text x="518" y="390" font-size="14" fill="#0f172a" font-weight="700">не указан</text>
+  <text x="742" y="368" font-size="12" fill="#64748b">Надёжные снимки</text>
+  <text x="742" y="390" font-size="14" fill="#0f172a" font-weight="700">до ~15 000 правил</text>
+  <rect x="518" y="418" width="414" height="74" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1" rx="8"/>
+  <text x="532" y="442" font-size="11.5" fill="#1d4ed8" font-weight="700">Что даёт прогон</text>
+  <text x="532" y="464" font-size="12" fill="#1e3a8a">Сравнение concurrency: 4 с первым прогоном.</text>
+  <text x="532" y="483" font-size="12" fill="#1e3a8a">Выше ~15 000 снимки неполные.</text>
+
+  <text x="24.3" y="562" font-size="12" fill="#475569">Сравнивать можно поведение системы: рост CPU, памяти, длительности оценки и реакцию на лимиты.</text>
+  <text x="24.3" y="582" font-size="12" fill="#475569">Складывать числа двух конфигураций в один универсальный бенчмарк нельзя.</text>
+</svg>
