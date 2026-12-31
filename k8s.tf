@@ -82,7 +82,7 @@ resource "yandex_kubernetes_node_group" "k8s_node_group" {
 
   scale_policy {
     fixed_scale {
-      # 6 worker nodes по 8 vCPU / 16 ГБ (C1). Целевой профиль — 300 приложений
+      # 6 worker nodes по 8 vCPU / 32 ГБ (C1). Целевой профиль — 300 приложений
       # (15 000 правил), это ~350 Pod'ов против 6 × 110 = 660 pod slots.
       # Меньше узлов — дешевле тестbed; если ресурсов не хватит, это будет видно
       # по Pending/CPU-throttling и группу можно расширить.
