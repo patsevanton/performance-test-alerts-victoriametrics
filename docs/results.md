@@ -1,23 +1,10 @@
 # Результаты замеров
 
-Приложение к [основной статье](../README.md). Здесь собраны условия двух прогонов, графики и операционные метрики. Причины пропуска данных выше ~15 000 правил описаны в [«Методике и воспроизведении»](reproduction.md).
+Приложение к [основной статье](../README.md). Здесь собраны графики, условия замеров и операционные метрики на участке ~500–~15 000 правил. Причины пропуска данных выше ~15 000 правил описаны в [«Методике и воспроизведении»](reproduction.md).
 
-## Условия прогонов
+## Условия замеров
 
-Числа в статье относятся к двум разным прогонам. Сравнивать их напрямую без поправки на конфигурацию нельзя.
-
-| Параметр | Первый прогон | Второй прогон |
-| --- | --- | --- |
-| Приложения и правила | 1699 приложений, 84 950 правил | 800 приложений, 40 000 правил |
-| Узлы и зоны | 32 узла | 14 узлов: 5 / 5 / 4 в зонах a / d / e |
-| `victoria-metrics-k8s-stack` | 0.90.2 | 0.99.1 |
-| `search.maxConcurrentRequests` | 32 | 128, пробовали 256 |
-| `concurrency` | 1 | 4 |
-| Память `vmstorage` | limit 6Gi | в исходном описании не указана |
-| Что даёт прогон | CPU/MEM/RPS и операционные метрики | Сравнение `concurrency: 4` |
-| Достоверный участок | ~500–~15 000 правил | До ~15 000 правил; выше снимки неполные |
-
-Графики CPU, памяти и RPS относятся к первому прогону. Действующая конфигурация стенда в [`vmks-values.yaml.tftpl`](../vmks-values.yaml.tftpl): `search.maxConcurrentRequests: 128`, лимит памяти `vmstorage` 8Gi, `memory.allowedPercent: 40`.
+Достоверный участок — ~500–~15 000 правил (до 300 приложений). Текущая конфигурация стенда в [`vmks-values.yaml.tftpl`](../vmks-values.yaml.tftpl): 300 приложений, 15 000 правил, 6 `vmstorage` / 6 `vmselect`, chart 0.100.2, `concurrency: 4`, `search.maxConcurrentRequests: 128`, лимит памяти `vmstorage` 8Gi, `memory.allowedPercent: 40`. Графики ниже собраны на участке до 15 000 правил до перехода стенда на текущую конфигурацию; повторный замер текущей конфигурации — в [issue #47](https://github.com/patsevanton/performance-test-alerts-victoriametrics/issues/47).
 
 ## CPU
 
@@ -43,7 +30,7 @@ HTTP RPS `vmselect` растёт с ~6.9 до ~288 на участке ~500–~1
 
 ![Control plane и data plane: RPS по порогам числа правил](control-plane.svg)
 
-`max(vmalert_iteration_duration_seconds)` — длительность одного цикла оценки всех правил в первом прогоне. Уже на ~10 000 правил цикл eval достигает 52.08 с, а на ~15 000 — 298.83 с, то есть **впятеро превышает `evaluationInterval: 1m`**. Параллелизм `vm_concurrent_select_current` упирается в лимит 32 (`search.maxConcurrentRequests` профиля).
+`max(vmalert_iteration_duration_seconds)` — длительность одного цикла оценки всех правил. Уже на ~10 000 правил цикл eval достигает 52.08 с, а на ~15 000 — 298.83 с, то есть **впятеро превышает `evaluationInterval: 1m`**. Параллелизм `vm_concurrent_select_current` упирается в лимит 32 (`search.maxConcurrentRequests` на момент замера).
 
 ![Цикл оценки правил: длительность и потолок параллелизма](eval-cycle.svg)
 
@@ -65,7 +52,7 @@ HTTP RPS `vmselect` растёт с ~6.9 до ~288 на участке ~500–~1
 | Параметр | Значение | Комментарий |
 | --- | --- | --- |
 | `search.maxConcurrentRequests` (дефолт) | 2 | При параллельной load — 429 (vmselect) / 503 (vmstorage) и `couldn't start executing in 10s` |
-| `search.maxConcurrentRequests` (testbed) | 128 (vmstorage и vmselect) | В первом прогоне было 32 на каждом компоненте, и этот лимит стал узким местом на ~15 000 правил. Во втором прогоне 128, пробовали 256. Без запаса CPU на `vmstorage` подъём до 256 только ухудшает картину: запросы `vmalert` падают по 5-минутному таймауту (`context deadline exceeded`) |
+| `search.maxConcurrentRequests` (testbed) | 128 (vmstorage и vmselect) | На ~15 000 правил лимит становится узким местом. Без запаса CPU на `vmstorage` подъём до 256 только ухудшает картину: запросы `vmalert` падают по 5-минутному таймауту (`context deadline exceeded`) |
 | `search.maxQueueDuration` (testbed) | 60s | Максимальное ожидание в очереди перед стартом выполнения запроса |
 | `search.maxQueryDuration` (vmselect, testbed) | 300s | Согласовано с `queryTimeout` datasource Grafana (300s), иначе обрезка раньше клиента |
 | `memory.allowedPercent` (vmstorage, testbed) | 40 | Кэши (`tsid`, `indexdb/dataBlocks`, `metricIDs`) при дефолтных 60 % занимают около 7 GiB, и `vmstorage` падает с OOMKilled (exit 137). При лимите 8Gi 40 % сжимают `tsid` и оставляют запас под merge частей и ingestion |

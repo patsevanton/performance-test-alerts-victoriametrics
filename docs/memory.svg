@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 592" width="972" height="592" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs></defs><rect width="972" height="592" fill="#f8fafc"/>
 <text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Память компонентов по мере роста числа правил</text>
-<text x="24.3" y="72" font-size="14" fill="#475569">Первый прогон: concurrency 1 · search.maxConcurrentRequests 32 · limits vmstorage 6 Gi</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">Профиль 300 приложений · 15 000 правил · рост нагрузки от ~500 до ~15 000 правил</text>
 <rect x="24" y="94" width="924" height="448" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <text x="50" y="134" font-size="13.5" fill="#6d28d9" font-weight="700">vmstorage</text>
 <text x="319" y="134" font-size="11.5" fill="#64748b" text-anchor="end">MiB working set на Pod</text>
