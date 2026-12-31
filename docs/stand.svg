@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 718" width="972" height="718" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs><marker id="ar-0f172a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f172a"/></marker></defs><rect width="972" height="718" fill="#f8fafc"/>
+<text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Стенд: Managed Kubernetes в трёх зонах и стек vmks</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">6 worker nodes (8 vCPU / 32 ГБ, preemptible), по 2 в зонах a / d / f · публичный IP только у балансировщика</text>
+<rect x="24" y="94" width="924" height="150" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<text x="40" y="122" font-size="15" fill="#0f172a" font-weight="700">Внешний доступ</text>
+<rect x="40" y="138" width="200" height="80" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
+<text x="140.0" y="162.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Network Load Balancer</text>
+<text x="140.0" y="181.5" font-size="12" fill="#475569" text-anchor="middle">единственный публичный IP</text>
+<text x="140.0" y="198.5" font-size="12" fill="#475569" text-anchor="middle">отказ зоны: nlb-zone.sh</text>
+<path d="M240,178 L276,178" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="276" y="138" width="200" height="80" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
+<text x="376.0" y="162.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Traefik × 2</text>
+<text x="376.0" y="181.5" font-size="12" fill="#475569" text-anchor="middle">Pod&#x27;ы в зонах a и f</text>
+<text x="376.0" y="198.5" font-size="12" fill="#475569" text-anchor="middle">PDB minAvailable 1</text>
+<path d="M476,178 L512,178" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="512" y="138" width="420" height="80" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
+<text x="722.0" y="162.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Ingress → FQDN через sslip.io</text>
+<text x="722.0" y="181.5" font-size="12" fill="#475569" text-anchor="middle">Grafana · vmselect · vmalert · alertmanager</text>
+<text x="722.0" y="198.5" font-size="12" fill="#475569" text-anchor="middle">только UI и API: трафика метрик через NLB нет</text>
+<text x="932" y="236" font-size="11.5" fill="#64748b" text-anchor="end">У узлов нет публичных IP: исходящий трафик идёт через NAT-шлюз</text>
+<rect x="24" y="258" width="924" height="412" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<text x="40" y="286" font-size="15" fill="#0f172a" font-weight="700">Кластер: зоны и размещение компонентов</text>
+<rect x="40" y="302" width="270" height="80" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.2" rx="8"/>
+<text x="175.0" y="326.5" font-size="13.5" fill="#3730a3" text-anchor="middle" font-weight="700">Managed control plane</text>
+<text x="175.0" y="345.5" font-size="12" fill="#475569" text-anchor="middle">kube-apiserver · scheduler · etcd</text>
+<text x="175.0" y="362.5" font-size="12" fill="#475569" text-anchor="middle">вне кластера, не скрейпится</text>
+<rect x="334" y="302" width="598" height="96" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" rx="8"/>
+<text x="345" y="326.5" font-size="13.5" fill="#334155" font-weight="700">Без дисков: vminsert, vmagent, vmalert, operator, kube-state-metrics</text>
+<text x="345" y="343.0" font-size="11.5" fill="#475569">vmagent × 2 · vmalert × 2 · operator × 2 · kube-state-metrics × 2 — ScheduleAnyway</text>
+<text x="345" y="359.5" font-size="11.5" fill="#475569">vminsert × 2 — зональный spread строгий, как у vmstorage и vmselect</text>
+<text x="345" y="376.0" font-size="11.5" fill="#475569">300 приложений: 1 Pod и 50 правил на каждое</text>
+<rect x="40" y="414" width="286" height="240" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<text x="183" y="436" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="700">ru-central1-a</text>
+<text x="183" y="456" font-size="11.5" fill="#64748b" text-anchor="middle">2 worker nodes · 8 vCPU / 32 ГБ</text>
+<rect x="54" y="468" width="258" height="46" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="183.0" y="486.5" font-size="12.5" fill="#6d28d9" text-anchor="middle" font-weight="700">vmstorage × 2</text>
+<text x="183.0" y="500.0" font-size="10.5" fill="#475569" text-anchor="middle">65 GiB yc-network-ssd</text>
+<rect x="54" y="520" width="258" height="36" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="183.0" y="541.5" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">vmselect × 2</text>
+<rect x="54" y="562" width="258" height="46" fill="#fef2f2" stroke="#fecaca" stroke-width="1.2" rx="8"/>
+<text x="183.0" y="580.5" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">alertmanager × 1</text>
+<text x="183.0" y="594.0" font-size="10.5" fill="#475569" text-anchor="middle">PV 1 Gi для silences</text>
+<text x="183" y="630" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">Traefik × 1</text>
+<text x="183" y="646" font-size="10.5" fill="#64748b" text-anchor="middle">строгий spread: DoNotSchedule</text>
+<rect x="350" y="414" width="286" height="240" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<text x="493" y="436" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="700">ru-central1-d</text>
+<text x="493" y="456" font-size="11.5" fill="#64748b" text-anchor="middle">2 worker nodes · 8 vCPU / 32 ГБ</text>
+<rect x="364" y="468" width="258" height="46" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="486.5" font-size="12.5" fill="#6d28d9" text-anchor="middle" font-weight="700">vmstorage × 2</text>
+<text x="493.0" y="500.0" font-size="10.5" fill="#475569" text-anchor="middle">65 GiB yc-network-ssd</text>
+<rect x="364" y="520" width="258" height="36" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="541.5" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">vmselect × 2</text>
+<rect x="364" y="562" width="258" height="46" fill="#fef2f2" stroke="#fecaca" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="580.5" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">alertmanager × 1</text>
+<text x="493.0" y="594.0" font-size="10.5" fill="#475569" text-anchor="middle">PV 1 Gi для silences</text>
+<text x="493" y="646" font-size="10.5" fill="#64748b" text-anchor="middle">строгий spread: DoNotSchedule</text>
+<rect x="660" y="414" width="286" height="240" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<text x="803" y="436" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="700">ru-central1-f</text>
+<text x="803" y="456" font-size="11.5" fill="#64748b" text-anchor="middle">2 worker nodes · 8 vCPU / 32 ГБ</text>
+<rect x="674" y="468" width="258" height="46" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="486.5" font-size="12.5" fill="#6d28d9" text-anchor="middle" font-weight="700">vmstorage × 2</text>
+<text x="803.0" y="500.0" font-size="10.5" fill="#475569" text-anchor="middle">65 GiB yc-network-ssd</text>
+<rect x="674" y="520" width="258" height="36" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="541.5" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">vmselect × 2</text>
+<rect x="674" y="562" width="258" height="46" fill="#fef2f2" stroke="#fecaca" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="580.5" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">alertmanager × 1</text>
+<text x="803.0" y="594.0" font-size="10.5" fill="#475569" text-anchor="middle">PV 1 Gi для silences</text>
+<text x="803" y="630" font-size="11.5" fill="#0f172a" text-anchor="middle" font-weight="700">Traefik × 1</text>
+<text x="803" y="646" font-size="10.5" fill="#64748b" text-anchor="middle">строгий spread: DoNotSchedule</text>
+<text x="24.3" y="700" font-size="12" fill="#475569">Потеря одной зоны: остаются 4 из 6 vmstorage и кворум записи 2/3. Pod vmstorage не переезжает в другую зону — диск зональный.</text></svg>
