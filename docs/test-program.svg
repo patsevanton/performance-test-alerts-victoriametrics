@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 620" width="972" height="620" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <rect width="972" height="620" fill="#f8fafc"/>
+  <text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Программа проверок: от роста правил до отказа зоны</text>
+  <text x="24.3" y="72" font-size="14" fill="#475569">Каждый сценарий отвечает на свой вопрос; результаты нельзя переносить на другую топологию без оговорок.</text>
+
+  <rect x="24" y="100" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="24" y="100" width="300" height="8" fill="#2563eb" rx="4"/>
+  <text x="40" y="136" font-size="12" fill="#2563eb" font-weight="700">01 · НАГРУЗКА</text>
+  <text x="40" y="162" font-size="16" fill="#0f172a" font-weight="700">Рост числа правил</text>
+  <text x="40" y="188" font-size="11.5" fill="#64748b">Пороги</text>
+  <text x="40" y="208" font-size="12.5" fill="#334155">~500 · ~5 000 · ~10 000 · ~15 000</text>
+  <text x="40" y="232" font-size="11.5" fill="#64748b">Измеряем</text>
+  <text x="40" y="252" font-size="12.5" fill="#334155">CPU, память, RPS, длительность оценки</text>
+  <text x="40" y="272" font-size="11" fill="#475569" font-style="italic">Как растут vmalert, vmselect, vmstorage,</text>
+  <text x="40" y="290" font-size="11" fill="#475569" font-style="italic">vminsert, vmagent? Где узкое место?</text>
+
+  <rect x="336" y="100" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="336" y="100" width="300" height="8" fill="#7c3aed" rx="4"/>
+  <text x="352" y="136" font-size="12" fill="#7c3aed" font-weight="700">02 · ЗАПРОСЫ</text>
+  <text x="352" y="162" font-size="16" fill="#0f172a" font-weight="700">Параллелизм</text>
+  <text x="352" y="188" font-size="11.5" fill="#64748b">Меняем</text>
+  <text x="352" y="208" font-size="12.5" fill="#334155">concurrency: 1 и 4</text>
+  <text x="352" y="228" font-size="12.5" fill="#334155">maxConcurrentRequests: 32, 128, 256</text>
+  <text x="352" y="252" font-size="11.5" fill="#64748b">Смотрим</text>
+  <text x="352" y="272" font-size="12.5" fill="#334155">цикл оценки, очереди и таймауты</text>
+  <text x="352" y="290" font-size="11.5" fill="#475569" font-style="italic">Ускоряется ли оценка без перегруза?</text>
+
+  <rect x="648" y="100" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="648" y="100" width="300" height="8" fill="#0f766e" rx="4"/>
+  <text x="664" y="136" font-size="12" fill="#0f766e" font-weight="700">03 · КОНФИГУРАЦИЯ</text>
+  <text x="664" y="162" font-size="16" fill="#0f172a" font-weight="700">Жизненный цикл VMRule</text>
+  <text x="664" y="188" font-size="11.5" fill="#64748b">Наблюдаем</text>
+  <text x="664" y="208" font-size="12.5" fill="#334155">рост числа ConfigMap</text>
+  <text x="664" y="228" font-size="12.5" fill="#334155">restart vmalert</text>
+  <text x="664" y="248" font-size="12.5" fill="#334155">восстановление ALERTS_FOR_STATE</text>
+  <text x="664" y="278" font-size="11.5" fill="#475569" font-style="italic">Control plane и состояние алертов?</text>
+
+  <rect x="24" y="320" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="24" y="320" width="300" height="8" fill="#dc2626" rx="4"/>
+  <text x="40" y="356" font-size="12" fill="#dc2626" font-weight="700">04 · СЕТЬ</text>
+  <text x="40" y="382" font-size="16" fill="#0f172a" font-weight="700">Изоляция зоны</text>
+  <text x="40" y="408" font-size="11.5" fill="#64748b">Что делаем</text>
+  <text x="40" y="428" font-size="12.5" fill="#334155">iptables DROP на 180 с</text>
+  <text x="40" y="448" font-size="12.5" fill="#334155">на обоих узлах зоны</text>
+  <text x="40" y="472" font-size="11.5" fill="#64748b">Проверяем</text>
+  <text x="40" y="492" font-size="12.5" fill="#334155">запись и чтение на кворуме 2/3</text>
+  <text x="40" y="512" font-size="11.5" fill="#475569" font-style="italic">Что происходит с Pod'ами?</text>
+
+  <rect x="336" y="320" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="336" y="320" width="300" height="8" fill="#d97706" rx="4"/>
+  <text x="352" y="356" font-size="12" fill="#d97706" font-weight="700">05 · ВНЕШНИЙ МАРШРУТ</text>
+  <text x="352" y="382" font-size="16" fill="#0f172a" font-weight="700">Отключение зоны на NLB</text>
+  <text x="352" y="408" font-size="11.5" fill="#64748b">Что делаем</text>
+  <text x="352" y="428" font-size="12.5" fill="#334155">отключаем зону на 3 минуты</text>
+  <text x="352" y="452" font-size="11.5" fill="#64748b">Проверяем</text>
+  <text x="352" y="472" font-size="12.5" fill="#334155">Grafana, vmselect, vmalert,</text>
+  <text x="352" y="492" font-size="12.5" fill="#334155">Alertmanager каждые 10 с</text>
+  <text x="352" y="512" font-size="11.5" fill="#475569" font-style="italic">Доступна ли живая зона?</text>
+
+  <rect x="648" y="320" width="300" height="200" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+  <rect x="648" y="320" width="300" height="8" fill="#475569" rx="4"/>
+  <text x="664" y="356" font-size="12" fill="#475569" font-weight="700">06 · ОБСЛУЖИВАНИЕ</text>
+  <text x="664" y="382" font-size="16" fill="#0f172a" font-weight="700">Drain узла</text>
+  <text x="664" y="408" font-size="11.5" fill="#64748b">Что делаем</text>
+  <text x="664" y="428" font-size="12.5" fill="#334155">вытесняем Pod'ы с одного узла</text>
+  <text x="664" y="452" font-size="11.5" fill="#64748b">Проверяем</text>
+  <text x="664" y="472" font-size="12.5" fill="#334155">stateless-компоненты</text>
+  <text x="664" y="492" font-size="12.5" fill="#334155">и stateful vmstorage/vmselect</text>
+  <text x="664" y="512" font-size="11.5" fill="#475569" font-style="italic">Что переезжает, а что ждёт?</text>
+
+  <text x="24.3" y="570" font-size="12" fill="#475569">Нагрузка и параллелизм проверяются на двух конфигурациях; изоляция зоны — на прежней топологии, NLB — на текущей.</text>
+  <text x="24.3" y="590" font-size="12" fill="#475569">Условия drain приведены отдельно. Подробные ограничения описаны рядом с результатами.</text>
+</svg>
