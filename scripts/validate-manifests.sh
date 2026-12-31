@@ -5,7 +5,7 @@
 # Использование:
 #   scripts/validate-manifests.sh
 #
-# Нужны helm 3.8+, kubeconform 0.7.x и yamllint. Кластер не требуется.
+# Нужны helm 3.8+, kubeconform 0.8.x и yamllint. Кластер не требуется.
 
 set -euo pipefail
 

@@ -458,6 +458,17 @@ vmagent:
 
 victoria-metrics-operator:
   priorityClassName: vmks-critical
+  # Обновление CRD оператора при helm upgrade: Helm применяет каталог crds/
+  # только при install, а новый оператор без нового вида CRD не стартует
+  # (0.99.1 → 0.100.2: v0.76 упал без CRD VMEstimator). Хук pre-install/pre-upgrade/pre-rollback
+  # запускает Job vmks-crds-upgrade-crds, распаковывает вшитый crd.yaml.bz2 и
+  # применяет CRD через kubectl apply --server-side. forceConflicts обязателен:
+  # CRD из каталога crds/ созданы field manager helm, а хук применяет их от
+  # kubectl; без флага server-side apply падает на конфликте с "helm".
+  crds:
+    upgrade:
+      enabled: true
+      forceConflicts: true
   # Отказоустойчивость: leader election включён в шаблоне чарта (--leader-elect),
   # активен один pod, второй работает в режиме ожидания и берёт управление при сбое.
   replicaCount: 2
