@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 486" width="972" height="486" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs><marker id="ar-0f172a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f172a"/></marker></defs><rect width="972" height="486" fill="#f8fafc"/>
+<text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Состояние алертов: запись и восстановление при restart vmalert</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">vmalert хранит состояние не в памяти, а в самом VMCluster: пишет ряды ALERTS и ALERTS_FOR_STATE, а при старте читает их один раз.</text>
+<rect x="24" y="94" width="924" height="344" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<rect x="40" y="112" width="286" height="308" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<rect x="54" y="126" width="258" height="30" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="6"/>
+<text x="183" y="146" font-size="12.5" fill="#6d28d9" text-anchor="middle" font-weight="700">Шаг 1 · идёт оценка</text>
+<path d="M328,141 L348,141" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="350" y="112" width="286" height="308" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<rect x="364" y="126" width="258" height="30" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" rx="6"/>
+<text x="493" y="146" font-size="12.5" fill="#c2410c" text-anchor="middle" font-weight="700">Шаг 2 · restart vmalert</text>
+<path d="M638,141 L658,141" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="660" y="112" width="286" height="308" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="8"/>
+<rect x="674" y="126" width="258" height="30" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="6"/>
+<text x="803" y="146" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">Шаг 3 · старт</text>
+<rect x="54" y="172" width="258" height="52" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" rx="8"/>
+<text x="183.0" y="195.5" font-size="12.5" fill="#c2410c" text-anchor="middle" font-weight="700">vmalert × 2</text>
+<text x="183.0" y="210.0" font-size="10.5" fill="#475569" text-anchor="middle">оценка правил каждые 1 m</text>
+<path d="M183,224 V238" fill="none" stroke="#0f172a" stroke-width="2"/>
+<line x1="117" y1="238" x2="249" y2="238" stroke="#0f172a" stroke-width="2"/>
+<path d="M117,238 L117,256" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<path d="M249,238 L249,256" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="54" y="256" width="126" height="94" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="117.0" y="279.5" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">vmselect</text>
+<text x="117.0" y="294.0" font-size="10.5" fill="#475569" text-anchor="middle">→ vmstorage</text>
+<text x="117.0" y="309.5" font-size="10.5" fill="#475569" text-anchor="middle">запросы выражений</text>
+<rect x="186" y="256" width="126" height="94" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.2" rx="8"/>
+<text x="249.0" y="279.5" font-size="12.5" fill="#0f766e" text-anchor="middle" font-weight="700">vminsert</text>
+<text x="249.0" y="294.0" font-size="10.5" fill="#475569" text-anchor="middle">→ vmstorage</text>
+<text x="249.0" y="309.5" font-size="10.5" fill="#475569" text-anchor="middle">remoteWrite:</text>
+<text x="249.0" y="325.0" font-size="10.5" fill="#475569" text-anchor="middle">ALERTS,</text>
+<text x="249.0" y="340.5" font-size="10.5" fill="#475569" text-anchor="middle">ALERTS_FOR_STATE</text>
+<rect x="364" y="172" width="258" height="62" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="195.5" font-size="12.5" fill="#c2410c" text-anchor="middle" font-weight="700">Pod vmalert пересоздан</text>
+<text x="493.0" y="210.0" font-size="10.5" fill="#475569" text-anchor="middle">новый ConfigMap попал в volume</text>
+<rect x="364" y="250" width="258" height="62" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="273.5" font-size="12.5" fill="#334155" text-anchor="middle" font-weight="700">Вторая реплика продолжает</text>
+<text x="493.0" y="288.0" font-size="10.5" fill="#475569" text-anchor="middle">replicaCount 2 · PDB minAvailable 1</text>
+<rect x="364" y="328" width="258" height="62" fill="#fef2f2" stroke="#fecaca" stroke-width="1.2" rx="8"/>
+<text x="493.0" y="351.5" font-size="12.5" fill="#b91c1c" text-anchor="middle" font-weight="700">Alertmanager × 3</text>
+<text x="493.0" y="366.0" font-size="10.5" fill="#475569" text-anchor="middle">кластерный режим, по реплике в зоне</text>
+<rect x="674" y="172" width="258" height="62" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="195.5" font-size="12.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">remoteRead при старте</text>
+<text x="803.0" y="210.0" font-size="10.5" fill="#475569" text-anchor="middle">однократный запрос через vmselect</text>
+<path d="M803,238 L803,252" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="674" y="252" width="258" height="62" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="275.5" font-size="12.5" fill="#6d28d9" text-anchor="middle" font-weight="700">ALERTS_FOR_STATE из vmstorage</text>
+<text x="803.0" y="290.0" font-size="10.5" fill="#475569" text-anchor="middle">ActiveAt и for для каждого алерта</text>
+<path d="M803,318 L803,332" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="674" y="332" width="258" height="62" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" rx="8"/>
+<text x="803.0" y="355.5" font-size="12.5" fill="#c2410c" text-anchor="middle" font-weight="700">Оценка продолжается</text>
+<text x="803.0" y="370.0" font-size="10.5" fill="#475569" text-anchor="middle">состояние pending/firing восстановлено</text>
+<text x="24.3" y="462" font-size="12" fill="#475569">Restart vmalert — штатное следствие роста числа правил: он же обнуляет счётчики rate() и даёт кратковременный всплеск CPU и памяти.</text></svg>

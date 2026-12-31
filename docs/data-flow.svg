@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 584" width="972" height="584" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs><marker id="ar-0e7490" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0e7490"/></marker><marker id="ar-0f766e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/></marker><marker id="ar-6d28d9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6d28d9"/></marker><marker id="ar-334155" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker><marker id="ar-0f172a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f172a"/></marker><marker id="ar-1d4ed8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="ar-c2410c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/></marker></defs><rect width="972" height="584" fill="#f8fafc"/>
+<text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Два потока: запись метрик и оценка правил</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">Целевой профиль стенда: 300 приложений, 15 000 правил, replicationFactor 3. Цвета компонентов одинаковы во всех схемах.</text>
+<rect x="24" y="94" width="924" height="170" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<text x="40" y="122" font-size="15" fill="#0f172a" font-weight="700">Запись метрик: scrape → insert</text>
+<rect x="40" y="140" width="196" height="96" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2" rx="8"/>
+<text x="138.0" y="164.5" font-size="13.5" fill="#15803d" text-anchor="middle" font-weight="700">300 приложений</text>
+<text x="138.0" y="183.0" font-size="11.5" fill="#475569" text-anchor="middle">Golden Signal App</text>
+<text x="138.0" y="199.5" font-size="11.5" fill="#475569" text-anchor="middle">экспонирует /metrics</text>
+<text x="138.0" y="216.0" font-size="11.5" fill="#475569" text-anchor="middle">~1 250 рядов на приложение</text>
+<path d="M236,188 L292,188" fill="none" stroke="#0e7490" stroke-width="2" marker-end="url(#ar-0e7490)"/>
+<rect x="292" y="140" width="196" height="96" fill="#ecfeff" stroke="#a5f3fc" stroke-width="1.2" rx="8"/>
+<text x="390.0" y="164.5" font-size="13.5" fill="#0e7490" text-anchor="middle" font-weight="700">vmagent × 2</text>
+<text x="390.0" y="183.0" font-size="11.5" fill="#475569" text-anchor="middle">скрейпинг каждые 20 s</text>
+<text x="390.0" y="199.5" font-size="11.5" fill="#475569" text-anchor="middle">HA: две реплики скрейпинга</text>
+<path d="M488,188 L544,188" fill="none" stroke="#0f766e" stroke-width="2" marker-end="url(#ar-0f766e)"/>
+<rect x="544" y="140" width="170" height="96" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.2" rx="8"/>
+<text x="629.0" y="164.5" font-size="13.5" fill="#0f766e" text-anchor="middle" font-weight="700">vminsert × 2</text>
+<text x="629.0" y="183.0" font-size="11.5" fill="#475569" text-anchor="middle">запись в кластер</text>
+<path d="M714,188 L754,188" fill="none" stroke="#6d28d9" stroke-width="2" marker-end="url(#ar-6d28d9)"/>
+<rect x="754" y="140" width="178" height="96" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="843.0" y="164.5" font-size="13.5" fill="#6d28d9" text-anchor="middle" font-weight="700">vmstorage × 6</text>
+<text x="843.0" y="183.0" font-size="11.5" fill="#475569" text-anchor="middle">replicationFactor 3</text>
+<text x="843.0" y="199.5" font-size="11.5" fill="#475569" text-anchor="middle">каждая серия на 3 узлах</text>
+<text x="843.0" y="216.0" font-size="11.5" fill="#475569" text-anchor="middle">dedup.minScrapeInterval 20 s</text>
+<rect x="24" y="300" width="924" height="250" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<text x="40" y="328" font-size="15" fill="#0f172a" font-weight="700">Оценка правил: VMRule → operator → vmalert → vmselect → vmstorage</text>
+<rect x="40" y="346" width="270" height="72" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2" rx="8"/>
+<text x="175.0" y="370.5" font-size="13.5" fill="#15803d" text-anchor="middle" font-weight="700">300 VMRule</text>
+<text x="175.0" y="389.0" font-size="11.5" fill="#475569" text-anchor="middle">50 правил на приложение</text>
+<path d="M310,382 L350,382" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#ar-334155)"/>
+<rect x="350" y="346" width="290" height="72" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.2" rx="8"/>
+<text x="495.0" y="370.5" font-size="13.5" fill="#334155" text-anchor="middle" font-weight="700">victoria-metrics-operator × 2</text>
+<text x="495.0" y="389.0" font-size="11.5" fill="#475569" text-anchor="middle">собирает VMRule и сжимает gzip</text>
+<path d="M640,382 L660,382" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#ar-334155)"/>
+<rect x="660" y="346" width="272" height="72" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
+<text x="796.0" y="370.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">ConfigMap vm-…-rulefiles-N</text>
+<text x="796.0" y="389.0" font-size="11.5" fill="#475569" text-anchor="middle">бюджет 512 KiB на бакет</text>
+<path d="M796,418 V431 H175 V446" fill="none" stroke="#0f172a" stroke-width="2" marker-end="url(#ar-0f172a)"/>
+<rect x="40" y="446" width="270" height="88" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2" rx="8"/>
+<text x="175.0" y="470.5" font-size="13.5" fill="#c2410c" text-anchor="middle" font-weight="700">vmalert × 2</text>
+<text x="175.0" y="489.0" font-size="11.5" fill="#475569" text-anchor="middle">evaluationInterval 1m</text>
+<text x="175.0" y="505.5" font-size="11.5" fill="#475569" text-anchor="middle">concurrency 4</text>
+<text x="175.0" y="522.0" font-size="11.5" fill="#475569" text-anchor="middle">оценивает 15 000 правил</text>
+<path d="M310,490 L350,490" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ar-1d4ed8)"/>
+<rect x="350" y="446" width="290" height="88" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+<text x="495.0" y="470.5" font-size="13.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">vmselect × 6</text>
+<text x="495.0" y="489.0" font-size="11.5" fill="#475569" text-anchor="middle">search.maxConcurrentRequests 128</text>
+<text x="495.0" y="505.5" font-size="11.5" fill="#475569" text-anchor="middle">очередь до 60 s, запрос до 300 s</text>
+<path d="M640,490 L660,490" fill="none" stroke="#6d28d9" stroke-width="2" marker-end="url(#ar-6d28d9)"/>
+<rect x="660" y="446" width="272" height="88" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2" rx="8"/>
+<text x="796.0" y="470.5" font-size="13.5" fill="#6d28d9" text-anchor="middle" font-weight="700">vmstorage × 6</text>
+<text x="796.0" y="489.0" font-size="11.5" fill="#475569" text-anchor="middle">поиск по рядам</text>
+<text x="796.0" y="505.5" font-size="11.5" fill="#475569" text-anchor="middle">search.maxConcurrentRequests 128</text>
+<path d="M40,490 H32 V282 H629 V238" fill="none" stroke="#c2410c" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar-c2410c)"/>
+<text x="110" y="277" font-size="11.5" fill="#c2410c" font-weight="700">remoteWrite: ALERTS и ALERTS_FOR_STATE через vminsert</text></svg>

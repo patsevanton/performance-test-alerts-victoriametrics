@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 620" width="972" height="620" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs></defs><rect width="972" height="620" fill="#f8fafc"/>
+<text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Профиль правил: 15 000 правил на 300 приложений</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">На каждое приложение 10 базовых алертов и 40 ExtraAlert, из них 20 с тяжёлым PromQL (heavy: true).</text>
+<rect x="24" y="94" width="924" height="120" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<rect x="40" y="128" width="178.4" height="44" fill="#93c5fd"/>
+<text x="129.2" y="155" font-size="12" fill="#1d4ed8" text-anchor="middle" font-weight="700">10 базовых × 300 = 3 000</text>
+<rect x="218.4" y="128" width="356.8" height="44" fill="#fdba74"/>
+<text x="396.8" y="155" font-size="12" fill="#9a3412" text-anchor="middle" font-weight="700">20 тяжёлых ExtraAlert × 300 = 6 000</text>
+<rect x="575.2" y="128" width="356.8" height="44" fill="#bbf7d0"/>
+<text x="753.6" y="155" font-size="12" fill="#166534" text-anchor="middle" font-weight="700">20 простых ExtraAlert × 300 = 6 000</text>
+<rect x="24" y="228" width="924" height="340" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
+<text x="40" y="256" font-size="15" fill="#0f172a" font-weight="700">Число правил с функцией или классом выражения</text>
+<text x="40" y="276" font-size="11.5" fill="#64748b">Правило считается один раз в каждой строке и может входить в несколько строк.</text>
+<text x="40" y="313" font-size="11.5" fill="#475569">rate()</text>
+<rect x="420" y="300" width="400.0" height="14" fill="#93c5fd" rx="3"/>
+<text x="828.0" y="313" font-size="11.5" fill="#0f172a">9 600 · 64%</text>
+<text x="40" y="333" font-size="11.5" fill="#475569">histogram_quantile</text>
+<rect x="420" y="320" width="112.5" height="14" fill="#93c5fd" rx="3"/>
+<text x="540.5" y="333" font-size="11.5" fill="#0f172a">2 700 · 18%</text>
+<text x="40" y="353" font-size="11.5" fill="#475569">clamp_min</text>
+<rect x="420" y="340" width="100.0" height="14" fill="#93c5fd" rx="3"/>
+<text x="528.0" y="353" font-size="11.5" fill="#0f172a">2 400 · 16%</text>
+<text x="40" y="373" font-size="11.5" fill="#475569">max_over_time / avg_over_time</text>
+<rect x="420" y="360" width="87.5" height="14" fill="#93c5fd" rx="3"/>
+<text x="515.5" y="373" font-size="11.5" fill="#0f172a">2 100 · 14%</text>
+<text x="40" y="393" font-size="11.5" fill="#475569">increase()</text>
+<rect x="420" y="380" width="62.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="490.5" y="393" font-size="11.5" fill="#0f172a">1 500 · 10%</text>
+<text x="40" y="413" font-size="11.5" fill="#475569">joins (group_left, on)</text>
+<rect x="420" y="400" width="62.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="490.5" y="413" font-size="11.5" fill="#0f172a">1 500 · 10%</text>
+<text x="40" y="433" font-size="11.5" fill="#475569">сравнение gauge-метрик</text>
+<rect x="420" y="420" width="50.0" height="14" fill="#c7d2fe" rx="3"/>
+<text x="478.0" y="433" font-size="11.5" fill="#0f172a">1 200 · 8%</text>
+<text x="40" y="453" font-size="11.5" fill="#475569">subquery [5m:1m]</text>
+<rect x="420" y="440" width="37.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="465.5" y="453" font-size="11.5" fill="#0f172a">900 · 6%</text>
+<text x="40" y="473" font-size="11.5" fill="#475569">changes(...[10m])</text>
+<rect x="420" y="460" width="37.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="465.5" y="473" font-size="11.5" fill="#0f172a">900 · 6%</text>
+<text x="40" y="493" font-size="11.5" fill="#475569">label_replace / label_join</text>
+<rect x="420" y="480" width="37.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="465.5" y="493" font-size="11.5" fill="#0f172a">900 · 6%</text>
+<text x="40" y="513" font-size="11.5" fill="#475569">histogram_quantile по high-card оси</text>
+<rect x="420" y="500" width="37.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="465.5" y="513" font-size="11.5" fill="#0f172a">900 · 6%</text>
+<text x="40" y="533" font-size="11.5" fill="#475569">quantile_over_time / stddev_over_time / predict_linear</text>
+<rect x="420" y="520" width="37.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="465.5" y="533" font-size="11.5" fill="#0f172a">900 · 6%</text>
+<text x="40" y="553" font-size="11.5" fill="#475569">subquery [10m:1m]</text>
+<rect x="420" y="540" width="12.5" height="14" fill="#c7d2fe" rx="3"/>
+<text x="440.5" y="553" font-size="11.5" fill="#0f172a">300 · 2%</text>
+<text x="24.3" y="590" font-size="12" fill="#475569">Тяжёлые классы — subqueries, changes, joins, label_replace/label_join, histogram_quantile по high-card оси,</text>
+<text x="24.3" y="608" font-size="12" fill="#475569">*_over_time и predict_linear: по 20 правил на приложение.</text></svg>
