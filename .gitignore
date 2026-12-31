@@ -47,3 +47,4 @@ vmks-values.yaml
 app/main
 scripts/capacity_snapshots.json
 scripts/capacity_snapshots.txt
+/.openidea/
