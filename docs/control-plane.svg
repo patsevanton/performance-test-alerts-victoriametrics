@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 500" width="972" height="500" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif"><defs></defs><rect width="972" height="500" fill="#f8fafc"/>
 <text x="24.3" y="44" font-size="27" fill="#0f172a" font-weight="700">Control plane и data plane: RPS по порогам числа правил</text>
-<text x="24.3" y="72" font-size="14" fill="#475569">Первый прогон. kube-apiserver почти не чувствует рост числа правил, а поток запросов от vmalert к vmselect растёт в десятки раз.</text>
+<text x="24.3" y="72" font-size="14" fill="#475569">Профиль 300 приложений · 15 000 правил. kube-apiserver почти не чувствует рост числа правил, а поток запросов от vmalert к vmselect растёт в десятки раз.</text>
 <rect x="24" y="94" width="446" height="356" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <text x="40" y="122" font-size="15" fill="#0f172a" font-weight="700">kube-apiserver</text>
 <text x="40" y="146" font-size="12" fill="#3730a3">▉</text>
