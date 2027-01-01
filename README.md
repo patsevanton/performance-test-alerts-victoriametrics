@@ -130,7 +130,7 @@
 - `vmselect`: память 2.4Gi в среднем, 2.75Gi max; CPU max 1.9 ядра;
 - алерты: 230 588 firing, 158 314 pending.
 
-Память `vmselect` 4Gi и `vmstorage` 8Gi не снижались: на 4Gi при 128/8 все реплики падали с OOM, на 8Gi `vmstorage` укладывается в 5.8–6.4Gi working set с запасом под merge. Requests снижены ранее (issue #20): `vmselect` 500m / 1536Mi, `vmstorage` 3 CPU / 5Gi. Итоговые значения — в [`vmks-values.yaml.tftpl`](../vmks-values.yaml.tftpl).
+Память `vmselect` 4Gi и `vmstorage` 8Gi не снижались: на 4Gi при 128/8 все реплики падали с OOM, на 8Gi `vmstorage` укладывается в 5.8–6.4Gi working set с запасом под merge. Requests снижены ранее (issue #20): `vmselect` 500m / 1536Mi, `vmstorage` 3 CPU / 5Gi. Итоговые значения — в [`vmks-values.yaml.tftpl`](vmks-values.yaml.tftpl).
 
 ### `memory.allowedPercent` против `memory.allowedBytes` (#43)
 
