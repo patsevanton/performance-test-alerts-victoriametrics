@@ -42,7 +42,7 @@ if not BASE:
     try:
         out = subprocess.run(
             ["terraform", "output", "-raw", "vmselect_url"],
-            capture_output=True, text=True, cwd=REPO_ROOT,
+            check=False, capture_output=True, text=True, cwd=REPO_ROOT,
         )
         if out.returncode == 0:
             BASE = out.stdout.strip()
@@ -259,7 +259,7 @@ def main():
             try:
                 series = fetch_series(q, ts_min - 60, ts_max + 60)
                 break
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
                 print(f"  [{name}] попытка {attempt + 1}/5: {e}", flush=True)
                 if attempt < 4:
                     time.sleep(20)

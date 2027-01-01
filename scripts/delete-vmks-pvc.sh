@@ -26,7 +26,6 @@ kubectl delete statefulset -n "$NAMESPACE" --all
 
 # Удаляем PV-объёмы, чтобы диски Yandex Cloud не остались висеть.
 pvc_volumes=$(kubectl get pvc -n "$NAMESPACE" -o jsonpath='{range .items[*]}{.spec.volumeName}{"\n"}{end}')
-pvc_uids=$(kubectl get pvc -n "$NAMESPACE" -o jsonpath='{range .items[*]}{.metadata.uid}{"\n"}{end}')
 
 kubectl delete pvc -n "$NAMESPACE" --all
 

@@ -1,0 +1,110 @@
+---
+# Локальные хуки: yamllint, ruff, shellcheck, tflint, terraform, hadolint,
+# actionlint и gitleaks уже стоят на машине, поэтому версии не дублируются
+# в pre-commit.
+#
+# Установка:
+#   pre-commit install
+#   pre-commit run --all-files
+#
+# Полная проверка истории на секреты (вручную, не на каждый коммит):
+#   pre-commit run --hook-stage manual gitleaks-history
+#
+# Проверка манифестов (helm, kubeconform, yamllint, нужна сеть):
+#   pre-commit run --hook-stage manual validate-manifests
+minimum_pre_commit_version: "3.0.0"
+
+repos:
+  # Гигиена файлов: этих утилит на машине нет, поэтому берём официальный репозиторий.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=512]
+      - id: check-merge-conflict
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^chart/templates/
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      # Секреты: заблокировать коммит, если в индексе есть токен или ключ.
+      - id: gitleaks-staged
+        name: gitleaks (секреты в индексе)
+        entry: gitleaks git --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+
+      # Та же проверка, но по всей истории; запускается только вручную.
+      - id: gitleaks-history
+        name: gitleaks (вся история, вручную)
+        entry: gitleaks git --redact --no-banner
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]
+
+      # Сообщение коммита в стиле репозитория: feat/fix/docs/... + существительное.
+      - id: conventional-commit
+        name: conventional commit message
+        entry: 'bash -c ''head -n1 "$1" | grep -qE "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .+"'' --'
+        language: system
+        stages: [commit-msg]
+
+      - id: yamllint
+        name: yamllint
+        entry: yamllint -c .yamllint
+        language: system
+        files: ^(priority-class\.yaml|chaos/zone-isolation\.yaml|chart/values\.yaml)$
+
+      - id: ruff
+        name: ruff check
+        entry: ruff check scripts/
+        language: system
+        files: ^scripts/.*\.py$
+        pass_filenames: false
+
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        files: ^(scripts/.*\.sh|chaos/nlb-zone\.sh)$
+
+      - id: tflint
+        name: tflint
+        entry: tflint
+        language: system
+        files: ^[^/]*\.tf$
+        pass_filenames: false
+
+      - id: terraform-fmt
+        name: terraform fmt -check
+        entry: terraform fmt -check -recursive
+        language: system
+        files: ^[^/]*\.tf$
+        pass_filenames: false
+
+      - id: hadolint
+        name: hadolint
+        entry: hadolint
+        language: system
+        files: ^app/Dockerfile$
+
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+
+      # Ручная проверка манифестов: helm, kubeconform, yamllint и сеть.
+      - id: validate-manifests
+        name: validate manifests (helm + kubeconform + yamllint)
+        entry: ./scripts/validate-manifests.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [manual]

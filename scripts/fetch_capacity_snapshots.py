@@ -68,7 +68,7 @@ def _resolve_base() -> str:
         try:
             out = subprocess.run(
                 ["terraform", "output", "-raw", "vmselect_url"],
-                capture_output=True, text=True, cwd=tf_dir,
+                check=False, capture_output=True, text=True, cwd=tf_dir,
             )
         except FileNotFoundError:
             out = None
@@ -196,7 +196,7 @@ def count_app_pods() -> int:
     try:
         out = subprocess.run(
             "kubectl get pod -A | grep app | wc -l",
-            shell=True, capture_output=True, text=True, timeout=60,
+            shell=True, check=False, capture_output=True, text=True, timeout=60,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return -1
@@ -237,7 +237,7 @@ def count_vmrule_alerts() -> int | None:
     try:
         out = subprocess.run(
             ["kubectl", "get", "vmrule", "-A", "-o", "json"],
-            capture_output=True, text=True, timeout=60,
+            check=False, capture_output=True, text=True, timeout=60,
         )
         if out.returncode != 0:
             return None
@@ -419,7 +419,7 @@ def main() -> None:
         now = int(time.time())
         try:
             count_val = count_vmrule_alerts()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
             print(f"[{fmt_rel(int(now - start_ts))}] VMRule query failed: {e}", file=sys.stderr)
             time.sleep(POLL_INTERVAL)
             continue
@@ -437,7 +437,7 @@ def main() -> None:
             # Фиксируем снимок в текущий момент.
             try:
                 metrics = fetch_snapshot(now)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
                 print(f"[{fmt_rel(rel)}] snapshot fetch failed for target={target}: {e}", file=sys.stderr)
                 time.sleep(POLL_INTERVAL)
                 continue
@@ -476,7 +476,6 @@ def main() -> None:
     if all_targets_reached:
         print(f"\nВсе пороги достигнуты. Ожидаю установки {TARGET_APPS} app "
               f"(проверяю kubectl get pod -A | grep app | wc -l каждые {POLL_INTERVAL}s)...")
-        wait_start = time.time()
         while not interrupted["flag"]:
             installed = count_app_pods()
             rel = int(time.time() - start_ts)
@@ -509,13 +508,13 @@ def main() -> None:
             rel = int(now - start_ts)
             try:
                 count_val = count_vmrule_alerts()
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
                 print(f"[{fmt_rel(rel)}] VMRule query failed before settle snapshot: {e}",
                       file=sys.stderr)
                 count_val = None
             try:
                 metrics = fetch_snapshot(now)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
                 print(f"[{fmt_rel(rel)}] settle snapshot fetch failed: {e}", file=sys.stderr)
                 metrics = {}
             snap = {
