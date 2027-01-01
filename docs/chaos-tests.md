@@ -4,24 +4,22 @@
 
 ## Сетевая изоляция зоны
 
-> **Важно:** все числа в этом разделе относятся к прежней топологии стенда: 3 `vmstorage` / 4 `vmselect`, зона `ru-central1-e`, коммит [`922543e`](https://github.com/patsevanton/performance-test-alerts-victoriametrics/commit/922543e), 13.12.2026, 6 worker nodes по 2 в зонах `a/d/e`. Сейчас в стенде 6 `vmstorage` / 6 `vmselect` и зоны `a/d/f`. Повторного прогона `chaos/zone-isolation.yaml` на нынешней топологии не было: переименование `e` → `f` в `64ee006` было текстовым.
+Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на текущей топологии: 6 `vmstorage` / 6 `vmselect` в зонах `ru-central1-a/-d/-f`, chart `0.100.2`, 6 worker nodes по 2 в каждой зоне (issue #47). Размещение узлов описано в [`AGENTS.md`](../AGENTS.md), раздел «Стенд».
 
-Тезис «при `replicationFactor: 3` потеря одной зоны оставляет кворум 2/3» проверен на живом стенде с чартом 0.100.2 и шестью worker nodes. Размещение узлов описано в [`AGENTS.md`](../AGENTS.md), раздел «Стенд».
+На обоих узлах зоны `ru-central1-f` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](../chaos/zone-isolation.yaml)). Через `iptables` он отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла, петлевой интерфейс оставался доступен. Через 180 с правила снимались без обращения к сети.
 
-На обоих узлах зоны `ru-central1-e` запускался привилегированный DaemonSet с `hostNetwork` ([`chaos/zone-isolation.yaml`](../chaos/zone-isolation.yaml)). Через `iptables` он отбрасывал `INPUT`, `OUTPUT` и `FORWARD` в сетевом namespace узла, петлевой интерфейс оставался доступен. Через 180 с правила снимались без обращения к сети.
-
-На момент теста в зоне `ru-central1-e` было 29 Pod'ов: `vmstorage-2`, `vmselect-0`, `vmselect-3`, `vmalert`, `vmagent`, `vminsert`, Grafana, `victoria-metrics-operator`, node-exporter'ы, часть Pod'ов kube-system и 9 Pod'ов приложений.
+Изоляция действовала 14:17:06–14:20:07 UTC. В зоне f работали `vmstorage-2` и `vmstorage-5`, `vmselect-2` и `vmselect-3`, один Pod `vmalert`, один Pod `vminsert`, Grafana, node-exporter'ы, часть Pod'ов kube-system и часть Pod'ов приложений.
 
 | Проверка | Результат |
 | --- | --- |
-| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`, пробник внутри кластера в зоне a) | Первые ~60–80 с запросы к Service получают таймаут: endpoints ещё включают Pod'ы изолированной зоны, `NodeNotReady` наступает через ~44 с. После удаления endpoints — 204 до конца окна и после него |
-| Чтение через vmselect (`count(up)`) | После того же окна стабильно 72 ряда, 5xx нет |
-| Узлы зоны | Оба узла уходят в `NotReady`, после снятия изоляции возвращаются в `Ready` |
-| Контейнеры на изолированных узлах | 116 рестартов на 29 Pod'ах из-за провала liveness/readiness-проб (kubelet не может достучаться до Pod IP): 9 приложений по 7–8 рестартов, `vmagent` и `vmalert` по 11, `vminsert`/`vmselect` по 4 |
-| Taint-eviction | Контроллер taint-eviction в `kube-controller-manager` инициирует удаление 5 Pod'ов, после возврата сети удаления отменяются (`Cancelling deletion`) |
-| `vmstorage-2` в зоне e | Остаётся `Running`, `restartCount` = 0, после снятия изоляции продолжает работу |
+| Запись через vminsert (`POST /insert/0/prometheus/api/v1/import/prometheus`, пробник внутри кластера в зоне a) | Все пробы вернули 204, кроме одного таймаута 14:17:39 в окне сходимости endpoints |
+| Чтение через vmselect (`count(up)`) | HTTP 200 без 5xx почти на всех пробах, но с задержкой 6–13.5 с; таймауты на старте и при восстановлении: 14:16:58, 14:17:19, 14:20:36 |
+| Узлы зоны | Оба узла `NotReady` с 14:18:06 до 14:19:59, `Ready` к 14:20:15 |
+| Контейнеры на изолированных узлах | `vmstorage-2` и `vmstorage-5` — `restartCount` 0 → 0; `vmselect-2` и `vmselect-3` — по 2 рестарта; `vmalert-dwlp6` — 7 рестартов контейнеров (`vmalert` +2, `config-reloader` +5); `vminsert-ntvpl` — 5 → 7; `vmalertmanager-0` — 9 → 11 |
+| Taint-eviction | Контроллер taint-eviction инициировал удаление Pod'ов на узлах f, после возврата сети удаления отменены (`Cancelling deletion`), включая `vmstorage-2/5`, `vmselect-2/3` и operator |
+| `vmstorage-2` и `vmstorage-5` в зоне f | Остаются `Running`, `restartCount` = 0, после снятия изоляции продолжают работу |
 
-Запись и чтение не прерываются, потому что кворум 2/3 обеспечен `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжают работать на узлах вне зоны e. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт. При реальном отказе зоны то же происходит с Pod'ами на потерянных узлах, а taint-eviction срабатывает, если отказ длится дольше `tolerationSeconds` (по умолчанию 300 с).
+Кворум записи 2/3 обеспечен четырьмя `vmstorage` в зонах a и d, а `vminsert`/`vmselect`/`vmalert` продолжают работать на узлах вне зоны f. Побочный эффект `hostNetwork`-изоляции — провал проб kubelet ко всем Pod'ам узла и их рестарт. При реальном отказе зоны то же происходит с Pod'ами на потерянных узлах, а taint-eviction срабатывает, если отказ длится дольше `tolerationSeconds` (по умолчанию 300 с).
 
 ![Отказ зоны: сетевая изоляция и отключение на балансировщике](zone-failure.svg)
 
@@ -46,7 +44,7 @@ chaos/nlb-zone.sh --zone ru-central1-f --yes
 
 Через NLB выходят только Grafana, vmselect/vmui, vmalert и alertmanager. Трафика метрик там нет, поэтому `nlb-zone.sh` не заменяет `zone-isolation.yaml`, а дополняет его (issue #17).
 
-Проверка выполнена на стенде с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-f`. Зона `ru-central1-f` отключалась на балансировщике на 3 минуты (`disable_zone_statuses`), четыре внешних FQDN опрашивались каждые 10 с:
+Проверка выполнена на стенде с чартом 0.100.2 и двумя репликами Traefik в зонах `ru-central1-a` и `ru-central1-f`. В серии #47 на текущей топологии 6×6 сценарий NLB не повторялся; таблица ниже — результат прежней проверки. Зона `ru-central1-f` отключалась на балансировщике на 3 минуты (`disable_zone_statuses`), четыре внешних FQDN опрашивались каждые 10 с:
 
 | Проверка | Результат |
 | --- | --- |
@@ -86,22 +84,22 @@ kubectl delete pvc -n vmks <claim>
 
 ## Drain узла
 
-Отдельная проверка requests (issue #20) — drain одного worker-узла:
+Drain одного worker-узла проверен повторно на текущей топологии 6 `vmstorage` / 6 `vmselect` (issue #47):
 
 ```bash
 kubectl drain --ignore-daemonsets --delete-emptydir-data
 ```
 
-Узел находился в зоне `ru-central1-d`, на нём работали `vmstorage-5` и `vmselect-1`.
+Узел `cl1lq0tn25dtot484n0e-ejan` находился в зоне `ru-central1-d`, на нём работали `vmstorage-3` и `vmselect-1`.
 
 ![Drain узла: что переезжает, а что ждёт возврата](drain.svg)
 
-PDB разрешают вытеснение: `vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1`. Stateless-компоненты (`vmagent`, `vmalert`, `vmalertmanager`, `kube-state-metrics`, оператор) переезжают и становятся `Running` в течение минуты. PDB `minAvailable: 1` по KSM не нарушается.
+- drain занял 33 с (14:22:26–14:22:59 UTC), PDB разрешили вытеснение (`vmselect`/`vmstorage` — `ALLOWED DISRUPTIONS 2`, у остальных — `1`);
+- вытеснено 67 Pod'ов, включая 62 Pod'а приложений, `vmstorage-3`, `vmselect-1`, `vmalertmanager-2`, CoreDNS и metrics-server;
+- stateless-компоненты переехали на другие узлы, `vmalertmanager-2` пересоздан на соседнем узле `iviv` той же зоны, Pod'ы приложений перепланированы;
+- `vmstorage-3` и `vmselect-1` остались `Pending` с 14:22:57 до `uncordon` в 14:24:29: зональный PV и строгий `topologySpreadConstraints` по hostname не дают встать на второй узел зоны d, где уже есть такая же реплика;
+- после `kubectl uncordon` оба Pod'а вернулись в `Running` к 14:24:52 на том же узле с теми же PVC, все stateful-Pod'ы Ready, `vmcluster` снова `operational`.
 
-`vmselect-1` и `vmstorage-5` остаются `Pending`: `didn't match pod topology spread constraints` / `PersistentVolume's node affinity`. Свободные ресурсы на остальных узлах — 48–57 % CPU requests, 26–31 % memory requests, то есть места хватает и дело не в capacity.
-
-После `kubectl uncordon` все 32 Pod'а возвращаются в `Running` за ~20 с, `vmcluster` переходит из `expanding` в `operational`.
-
-Причина `Pending` не в requests: диск `vmstorage`/`vmselect` — зональный `yc-network-ssd`/`yc-network-hdd`, он пускает Pod только в свою зону, а строгий spread по `kubernetes.io/hostname` (`DoNotSchedule`) требует по одному Pod'у на узел. В зоне d два узла, второй уже занят такой же репликой, поэтому новой Pod'у некуда встать до возврата узла.
+Свободных CPU/памяти на других узлах было достаточно, причина ожидания — не requests, а зональный диск и строгий spread. Диск `vmstorage`/`vmselect` — зональный `yc-network-ssd`, он пускает Pod только в свою зону, а строгий spread по `kubernetes.io/hostname` (`DoNotSchedule`) требует по одному Pod'у на узел. В зоне d два узла, второй уже занят такой же репликой, поэтому новому Pod'у некуда встать до возврата узла.
 
 Это цена `DoNotSchedule` из issue #23: drain узла с `vmstorage`/`vmselect` не переносит данные, а ждёт возврата узла. Планировать ёмкость нужно как «+1 узел в зоне», а не «+1 Pod».

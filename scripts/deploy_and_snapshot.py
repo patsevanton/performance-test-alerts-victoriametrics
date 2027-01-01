@@ -35,8 +35,10 @@
   TARGET_APPS        по умолчанию 300  — число разворачиваемых приложений
                      (300 × 50 = 15 000 алертов — целевой уровень из TODO;
                      выше начинается деградация цикла оценки на текущем стенде)
-  APP_TENANTS/APP_ROUTES/APP_HIST_BUCKETS/APP_REGION/APP_VERSION —
-                     cardinality-параметры (передаются в Helm только при явном задании)
+  APP_TENANTS/APP_ROUTES/APP_HIST_BUCKETS/APP_REGION/APP_REGIONS/APP_VERSION —
+                     cardinality-параметры (передаются в Helm только при явном
+                     задании); APP_REGIONS — список регионов через запятую для
+                     нескольких Deployment на release (высококардинальный профиль)
 
 Переменные окружения (snapshot, из scripts/fetch_capacity_snapshots.py):
    POLL_INTERVAL      по умолчанию 10  — секунды между ретраями запроса VMRule
@@ -44,6 +46,9 @@
                      при последовательном deploy не применяется.
   SETTLE_WAIT        по умолчанию 600 — пауза (с) после deploys всех app перед
                      финальным снимком «после через 10 мин»
+  INSTALL_DELAY_SECONDS по умолчанию 16 — пауза (с) после каждого успешного
+                     helm install; удваивает длительность прогона относительно
+                     прежних ~16 с на приложение (issue #50)
   VMSELECT_URL       по умолчанию `terraform output -raw vmselect_url`
   RELEASE_NAME       по умолчанию vmks — имя release чарта
                      victoria-metrics-k8s-stack
@@ -99,6 +104,7 @@ APP_TENANTS = os.environ.get("APP_TENANTS", "")
 APP_ROUTES = os.environ.get("APP_ROUTES", "")
 APP_HIST_BUCKETS = os.environ.get("APP_HIST_BUCKETS", "")
 APP_REGION = os.environ.get("APP_REGION", "")
+APP_REGIONS = os.environ.get("APP_REGIONS", "")
 APP_VERSION = os.environ.get("APP_VERSION", "")
 
 # ---------------------------------------------------------------------------
@@ -110,6 +116,10 @@ POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL", "10"))
 # естественная длительность установки уже разделяет снимки.
 MIN_SNAPSHOT_GAP = int(os.environ.get("MIN_SNAPSHOT_GAP", "120"))
 SETTLE_WAIT = int(os.environ.get("SETTLE_WAIT", "600"))
+# Пауза после каждого успешного helm install. Прежний прогон 300 приложений
+# занимал ~16 с на приложение; пауза 16 с делает тестирование примерно вдвое
+# дольше (issue #50). Можно переопределить через env.
+INSTALL_DELAY_SECONDS = float(os.environ.get("INSTALL_DELAY_SECONDS", "16"))
 RELEASE_NAME = os.environ.get("RELEASE_NAME", "vmks")
 # Сдвиг времени запроса метрик в прошлое (сек). Instant-запрос по «сейчас»
 # может вернуть пустой вектор, если свежие семплы ещё не доингестились
@@ -152,7 +162,7 @@ BASE = _resolve_base()
 # Заданы литералом: при дефолтных TARGET_APPS=300 и ALERTS_PER_APP=50 последний
 # порог совпадает с EXPECTED_MAX_ALERTS (TARGET_APPS*ALERTS_PER_APP = 15 000),
 # но сам EXPECTED_MAX_ALERTS в пороги не подставляется.
-TARGETS = [500, 5000, 10000, 15000]
+TARGETS = [500, 3000, 6000, 9000, 12000, 15000]
 
 # Префиксы имён подов и job'ов компонент vmks для подстановки в PromQL.
 _VMKS_STACK_PREFIX = f"{RELEASE_NAME}-victoria-metrics-k8s-stack"
@@ -440,6 +450,7 @@ def write_outputs(snapshots: list, rule_state: dict | None = None) -> None:
             "POLL_INTERVAL": POLL_INTERVAL,
             "MIN_SNAPSHOT_GAP": MIN_SNAPSHOT_GAP,
             "SETTLE_WAIT": SETTLE_WAIT,
+            "INSTALL_DELAY_SECONDS": INSTALL_DELAY_SECONDS,
             "RELEASE_NAME": RELEASE_NAME,
             "expected_max_alerts": EXPECTED_MAX_ALERTS,
         },
@@ -473,9 +484,30 @@ def build_set_args() -> list[str]:
         args += ["--set", f"app.cardinality.histBuckets={APP_HIST_BUCKETS}"]
     if APP_REGION:
         args += ["--set", f"app.cardinality.region={APP_REGION}"]
+    if APP_REGIONS:
+        regions = ",".join(r.strip() for r in APP_REGIONS.split(",") if r.strip())
+        args += ["--set", f"app.cardinality.regions={{{regions}}}"]
     if APP_VERSION:
         args += ["--set", f"app.cardinality.version={APP_VERSION}"]
     return args
+
+
+def ensure_namespace(name: str) -> None:
+    """Создаёт namespace, если его ещё нет (повторно перед каждой попыткой)."""
+    proc = subprocess.run(
+        ["kubectl", "create", "namespace", name],
+        check=False, capture_output=True, text=True,
+    )
+    if proc.returncode != 0 and "AlreadyExists" not in (proc.stderr or ""):
+        # Namespace мог быть удалён/не создан из-за временной ошибки API —
+        # проверяем фактическое наличие перед helm install.
+        check = subprocess.run(
+            ["kubectl", "get", "namespace", name],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        if check.returncode != 0:
+            print(f"  namespace {name} not ready: "
+                  f"{(proc.stderr or '').strip()}", file=sys.stderr)
 
 
 def deploy_app(name: str, set_args: list[str]) -> bool:
@@ -484,10 +516,6 @@ def deploy_app(name: str, set_args: list[str]) -> bool:
     Возвращает True при успехе, False после 3 неудач. На SIGINT возвращает False
     и выставляет флаг прерывания.
     """
-    subprocess.run(
-        ["kubectl", "create", "namespace", name],
-        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
     cmd = [
         "helm", "upgrade", "--install", name, CHART_PATH,
         "--namespace", name,
@@ -498,6 +526,7 @@ def deploy_app(name: str, set_args: list[str]) -> bool:
     for attempt in range(1, 4):
         if _INTERRUPTED["flag"]:
             return False
+        ensure_namespace(name)
         try:
             out = subprocess.run(
                 cmd, check=False, capture_output=True, text=True, timeout=150,
@@ -654,6 +683,7 @@ def main() -> None:
     print(f"VMSELECT_URL={BASE}")
     print(f"TARGETS={TARGETS} expected_max_alerts={EXPECTED_MAX_ALERTS} "
           f"(TARGET_APPS={TARGET_APPS} ALERTS_PER_APP={ALERTS_PER_APP})")
+    print(f"INSTALL_DELAY_SECONDS={INSTALL_DELAY_SECONDS} (пауза после каждого app)")
     print("Подсчёт порогов: количество VMRule × количество rules внутри VMRule")
     print("Нажмите Ctrl-C для досрочной остановки и выгрузки собранных снимков.")
     print()
@@ -689,6 +719,13 @@ def main() -> None:
                     target, installed, alerts_count, int(start_ts))
                 snapshots.append(snap)
                 next_idx += 1
+
+        if (INSTALL_DELAY_SECONDS > 0
+                and i < len(apps)
+                and not _INTERRUPTED["flag"]):
+            deadline = time.time() + INSTALL_DELAY_SECONDS
+            while not _INTERRUPTED["flag"] and time.time() < deadline:
+                time.sleep(min(1.0, deadline - time.time()))
 
     if _INTERRUPTED["flag"]:
         print("\nInterrupted by user.", file=sys.stderr)

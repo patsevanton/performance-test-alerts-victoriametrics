@@ -16,6 +16,10 @@ app:
     # Переопределяют значения по умолчанию: region — иначе приложение берёт
     # "unknown", version — иначе используется appVersion чарта.
     region: ""
+    # Список регионов для высококардинального профиля. Если задан, создаётся
+    # отдельный Deployment на каждый регион; все они входят в один Service и
+    # один VMServiceScrape, поэтому job один, а label region имеет N значений.
+    regions: []
     version: ""
 
 replicaCount: 1

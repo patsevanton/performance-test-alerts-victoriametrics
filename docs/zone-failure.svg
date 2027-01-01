@@ -3,29 +3,29 @@
 <text x="24.3" y="72" font-size="14" fill="#475569">Два независимых сценария проверяют разное: трафик внутри кластера и только внешний маршрут.</text>
 <rect x="24" y="94" width="446" height="470" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <text x="40" y="122" font-size="15" fill="#0f172a" font-weight="700">Сетевая изоляция зоны</text>
-<text x="40" y="142" font-size="11.5" fill="#64748b">chaos/zone-isolation.yaml · iptables DROP · 180 с</text>
+<text x="40" y="142" font-size="11.5" fill="#64748b">chaos/zone-isolation.yaml · iptables DROP · 180 с · зона f</text>
 <rect x="40" y="158" width="414" height="118" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2" rx="8"/>
-<text x="247.0" y="182.5" font-size="13.5" fill="#dc2626" text-anchor="middle" font-weight="700">Зона e (замер): оба узла изолированы</text>
-<text x="247.0" y="199.0" font-size="11.5" fill="#475569" text-anchor="middle">vmstorage-2 · vmselect-0 · vmselect-3</text>
-<text x="247.0" y="215.5" font-size="11.5" fill="#475569" text-anchor="middle">узлы NotReady через ~44 с</text>
-<text x="247.0" y="232.0" font-size="11.5" fill="#475569" text-anchor="middle">116 рестартов на 29 Pod&#x27;ах из-за проб</text>
-<text x="247.0" y="248.5" font-size="11.5" fill="#475569" text-anchor="middle">vmstorage-2 — без рестарта</text>
+<text x="247.0" y="182.5" font-size="13.5" fill="#dc2626" text-anchor="middle" font-weight="700">Зона f (текущий замер): оба узла изолированы</text>
+<text x="247.0" y="199.0" font-size="11.5" fill="#475569" text-anchor="middle">vmstorage-2/5 · vmselect-2/3</text>
+<text x="247.0" y="215.5" font-size="11.5" fill="#475569" text-anchor="middle">NotReady 14:18:06 → Ready 14:20:15</text>
+<text x="247.0" y="232.0" font-size="11.5" fill="#475569" text-anchor="middle">vmselect-2/3 +2 · vmalert и config-reloader +7</text>
+<text x="247.0" y="248.5" font-size="11.5" fill="#475569" text-anchor="middle">vmstorage-2/5 — без рестартов</text>
 <line x1="247" y1="276" x2="247" y2="294.0" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4"/>
 <line x1="247" y1="312.0" x2="247" y2="330" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4"/>
 <line x1="240" y1="296.0" x2="254" y2="310.0" stroke="#dc2626" stroke-width="2.5"/>
 <line x1="240" y1="310.0" x2="254" y2="296.0" stroke="#dc2626" stroke-width="2.5"/>
 <text x="262" y="307" font-size="11.5" fill="#dc2626" font-weight="700">трафик с зонами a и d блокирован</text>
 <rect x="40" y="330" width="414" height="118" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2" rx="8"/>
-<text x="247.0" y="354.5" font-size="13.5" fill="#16a34a" text-anchor="middle" font-weight="700">Зоны a и d: 2 из 3 vmstorage</text>
+<text x="247.0" y="354.5" font-size="13.5" fill="#16a34a" text-anchor="middle" font-weight="700">Зоны a и d: 4 из 6 vmstorage</text>
 <text x="247.0" y="372.0" font-size="11.5" fill="#16a34a" text-anchor="middle" font-weight="700">кворум записи 2/3</text>
-<text x="247.0" y="388.5" font-size="11.5" fill="#475569" text-anchor="middle">запись: ~60–80 с таймаут, затем 204 после снятия endpoints</text>
-<text x="247.0" y="405.0" font-size="11.5" fill="#16a34a" text-anchor="middle" font-weight="700">чтение: стабильно, без 5xx</text>
-<text x="40" y="482" font-size="11.5" fill="#64748b">Изоляция снимается через 180 с: узлы возвращаются в Ready,</text>
-<text x="40" y="499" font-size="11.5" fill="#64748b">удаление 5 Pod&#x27;ов отменяется (Cancelling deletion).</text>
+<text x="247.0" y="388.5" font-size="11.5" fill="#475569" text-anchor="middle">запись: 204, один таймаут 14:17:39</text>
+<text x="247.0" y="405.0" font-size="11.5" fill="#16a34a" text-anchor="middle" font-weight="700">чтение: 200 без 5xx, задержка 6–13.5 с</text>
+<text x="40" y="482" font-size="11.5" fill="#64748b">Изоляция снималась через 180 с: узлы вернулись в Ready,</text>
+<text x="40" y="499" font-size="11.5" fill="#64748b">удаление Pod&#x27;ов отменено (Cancelling deletion).</text>
 <text x="40" y="532" font-size="11.5" fill="#475569" font-style="italic">Проверяет: кворум vmstorage и поведение vmalert и vmagent</text>
 <rect x="482" y="94" width="466" height="470" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <text x="498" y="122" font-size="15" fill="#0f172a" font-weight="700">Отключение зоны на балансировщике</text>
-<text x="498" y="142" font-size="11.5" fill="#64748b">chaos/nlb-zone.sh · disable-zones · 3 минуты</text>
+<text x="498" y="142" font-size="11.5" fill="#64748b">chaos/nlb-zone.sh · disable-zones · прежний замер 3 минуты</text>
 <rect x="498" y="158" width="434" height="62" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
 <text x="715.0" y="182.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Network Load Balancer: зона f отключена</text>
 <text x="715.0" y="199.0" font-size="11.5" fill="#475569" text-anchor="middle">внешний трафик приходит только в зону a</text>
@@ -42,11 +42,11 @@
 <text x="830.0" y="286.5" font-size="13.5" fill="#dc2626" text-anchor="middle" font-weight="700">Traefik · зона f</text>
 <text x="830.0" y="302.5" font-size="11" fill="#475569" text-anchor="middle">Running, трафика нет</text>
 <rect x="498" y="352" width="434" height="96" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" rx="8"/>
-<text x="715.0" y="376.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Результат</text>
+<text x="715.0" y="376.5" font-size="13.5" fill="#0f172a" text-anchor="middle" font-weight="700">Результат (прежний замер)</text>
 <text x="715.0" y="394.0" font-size="11.5" fill="#16a34a" text-anchor="middle" font-weight="700">48 из 48 ответов 200, 70–150 мс</text>
 <text x="715.0" y="410.5" font-size="11.5" fill="#475569" text-anchor="middle">узлы Ready, Pod&#x27;ы Running, рестартов и eviction нет</text>
 <text x="715.0" y="427.0" font-size="11.5" fill="#475569" text-anchor="middle">только внешний маршрут: трафика метрик через NLB нет</text>
 <text x="498" y="482" font-size="11.5" fill="#64748b">С одной репликой Traefik метод не даёт сигнала: единственный</text>
 <text x="498" y="499" font-size="11.5" fill="#64748b">Pod остаётся в отключённой зоне (issue #24).</text>
 <text x="498" y="532" font-size="11.5" fill="#475569" font-style="italic">Проверяет: внешний маршрут через живую зону</text>
-<text x="24.3" y="588" font-size="12" fill="#475569">Изоляция измерена на прежней топологии (зона e, 3 vmstorage / 4 vmselect); на текущей — 6 / 6 в зонах a/d/f, повторного прогона не было.</text></svg>
+<text x="24.3" y="588" font-size="12" fill="#475569">Сетевая изоляция измерена на текущей топологии 6 / 6 в зонах a/d/f; NLB-сценарий — прежняя проверка, в #47 не повторялся.</text></svg>
