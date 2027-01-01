@@ -132,7 +132,7 @@ def _resolve_base() -> str:
         try:
             out = subprocess.run(
                 ["terraform", "output", "-raw", "vmselect_url"],
-                capture_output=True, text=True, cwd=REPO_ROOT,
+                check=False, capture_output=True, text=True, cwd=REPO_ROOT,
             )
         except FileNotFoundError:
             out = None
@@ -486,7 +486,7 @@ def deploy_app(name: str, set_args: list[str]) -> bool:
     """
     subprocess.run(
         ["kubectl", "create", "namespace", name],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     cmd = [
         "helm", "upgrade", "--install", name, CHART_PATH,
@@ -500,7 +500,7 @@ def deploy_app(name: str, set_args: list[str]) -> bool:
             return False
         try:
             out = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=150,
+                cmd, check=False, capture_output=True, text=True, timeout=150,
             )
         except subprocess.TimeoutExpired:
             out = None
@@ -531,7 +531,7 @@ def count_vmrule_alerts(rel_start: int, state: dict) -> int | None:
         try:
             out = subprocess.run(
                 ["kubectl", "get", "vmrule", "-A", "-o", "json"],
-                capture_output=True, text=True, timeout=60,
+                check=False, capture_output=True, text=True, timeout=60,
             )
             if out.returncode != 0:
                 raise RuntimeError((out.stderr or "kubectl failed").strip())
@@ -557,7 +557,7 @@ def count_vmrule_alerts(rel_start: int, state: dict) -> int | None:
             if total:
                 return total
             raise RuntimeError("VMRule objects contain no rules yet")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
             print(f"[{fmt_rel(rel_start)}] VMRule query failed "
                   f"(attempt {attempt}/3): {e}", file=sys.stderr)
         if attempt < 3 and not _INTERRUPTED["flag"]:
@@ -575,7 +575,7 @@ def capture_snapshot(target, installed: int, alerts_count: float,
     rel = now - rel_start
     try:
         metrics = fetch_snapshot(now)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
         print(f"[{fmt_rel(rel)}] snapshot fetch failed for target={target}: {e}",
               file=sys.stderr)
         metrics = {}
@@ -602,7 +602,7 @@ def capture_settle_snapshot(installed: int, alerts_count: float,
     rel = now - rel_start
     try:
         metrics = fetch_snapshot(now)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — сеть/таймаут, тоже ретраим
         print(f"[{fmt_rel(rel)}] settle snapshot fetch failed: {e}",
               file=sys.stderr)
         metrics = {}
