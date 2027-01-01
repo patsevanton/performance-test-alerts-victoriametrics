@@ -28,7 +28,7 @@ Load создают 300 экземпляров приложения Golden Signa
 - `status_code`: `200`, `429`, `500`, `503`, `504` (5). Вероятности: `500` — 20 %, `429`/`503`/`504` — по 5 % каждая, иначе `200`.
 - `route`: `route-0` … `route-(APP_ROUTES-1)`, по умолчанию 10.
 - `tenant_id`: `tenant-0` … `tenant-(APP_TENANTS-1)`, по умолчанию 5.
-- `region`: из env `APP_REGION`; по умолчанию не задан, приложение подставляет `unknown`, то есть одна варианта. Шаблон Deployment не ставит на Pod лейбл зоны, поэтому автоматически зона не подхватывается. Три варианты получаются только при явном `--set app.cardinality.region`.
+- `region`: из env `APP_REGION`; по умолчанию не задан, приложение подставляет `unknown`, то есть одна варианта. Шаблон Deployment не ставит на Pod лейбл зоны, поэтому автоматически зона не подхватывается. Приложение читает `APP_REGION` как одно значение, поэтому три варианты через `app.cardinality.region` не получить. Для высококардинального профиля чарт поддерживает список `app.cardinality.regions`: на каждый регион создаётся отдельный Deployment (`APP_REGION` = элемент списка) с общим Service и `VMServiceScrape`, поэтому `job` остаётся один, а лейбл `region` получает N значений.
 - `version`: из env `APP_VERSION`; по умолчанию `appVersion` чарта (1.9.3). Одну варианту можно переопределить через `app.cardinality.version`.
 
 Каждые 2 секунды приложение само отправляет фоновый запрос на `/work`, который выбирает случайные `tenant`/`route`/`endpoint`/`status_code`; HTTP-метод при этом всегда `GET`, потому что клиент вызывает `client.Get`. Запрос инкрементит все высококардинальные метрики с полным набором лейблов. Эндпоинт `/metrics` отдаёт метрики в формате Prometheus.
@@ -58,6 +58,15 @@ APP_TENANTS × APP_ROUTES × 1 method × 5 endpoint × 5 status_code
 --set app.cardinality.tenants=50,app.cardinality.routes=10
 ```
 
+Для трёх регионов:
+
+```bash
+--set app.cardinality.tenants=5,app.cardinality.routes=10 \
+--set 'app.cardinality.regions={ru-central1-a,ru-central1-d,ru-central1-f}'
+```
+
+В скрипте это задаётся переменной `APP_REGIONS=ru-central1-a,ru-central1-d,ru-central1-f`.
+
 ## Профиль правил
 
 На каждый release через Helm chart ([`chart`](../chart)) создаются `Service`, `VMServiceScrape` (автосбор метрик `vmagent`'ом) и `VMRule` с правилами.
@@ -81,7 +90,7 @@ APP_TENANTS × APP_ROUTES × 1 method × 5 endpoint × 5 status_code
 
 Часть тяжёлых правил ссылается на высококардинальные метрики `app_inflight_requests`, `app_cache_operations_total`, `app_queue_size`, `app_request_duration_seconds`. Все тяжёлые правила фильтруются по `job="{{ appName }}"`.
 
-Группа `VMRule` создаётся с `concurrency: 4` (`alerts.concurrency` в [`chart/values.yaml`](../chart/values.yaml)). По умолчанию `vmalert` оценивает правила внутри группы последовательно, и 50 правил в группе не укладываются в `evaluationInterval: 1m` (issue #3). Параллельная оценка четырёх правил ускоряет цикл и остаётся в пределах `search.maxConcurrentRequests: 128` на реплику `vmselect`.
+Группа `VMRule` создаётся с `concurrency: 4` (`alerts.concurrency` в [`chart/values.yaml`](../chart/values.yaml)). По умолчанию `vmalert` оценивает правила внутри группы последовательно, и 50 правил в группе не укладываются в `evaluationInterval: 1m` (issue #3). Параллельная оценка четырёх правил ускоряет цикл; в действующей конфигурации `search.maxConcurrentRequests: 48` и `search.maxWorkersPerQuery: 4` на реплику `vmselect` (выбрано в #42).
 
 **Итого при 300 экземплярах:** 300 Deployment, 300 Service, 300 `VMServiceScrape`, 300 `VMRule`, 15 000 правил: 6 000 тяжёлых + 9 000 остальных (3 000 базовых + 6 000 простых `ExtraAlert`).
 
@@ -108,4 +117,4 @@ APP_TENANTS × APP_ROUTES × 1 method × 5 endpoint × 5 status_code
 
 В production с высокой кардинальностью (тысячи Pod'ов, контейнеров, сервисов в одном `job` или без фильтра) те же `rate()` и `histogram_quantile` будут сканировать значительно больше рядов. Subqueries, joins и `label_*` дополнительно увеличат нагрузку на query engine.
 
-Тест фиксирует ориентир для профиля «много алертов на низкокардинальных метриках». Для трёх `region` и для «высокой» ступени (`APP_TENANTS=50`) результаты следует перепроверять отдельно: нагрузка на query engine будет существенно выше.
+Тест фиксирует ориентир для профиля «много алертов на низкокардинальных метриках». В серии #47 три высококардинальных профиля проверены на 10 приложениях: с тремя `region` и «высокой» ступенью (`APP_TENANTS=50`) нагрузка на query engine выше, но фактически накопленная кардинальность оказалась ниже расчётной. Фоновый генератор отправляет лишь один запрос раз в 2 секунды на Pod, поэтому за 4–5 минут наблюдалось 3 093→5 577 рядов в профиле `5/10/a,d,f`, 277→1 214 в `50/10/a` и 818→3 849 в `50/10/a,d,f` вместо расчётных 37 500 / 125 000 / 375 000 рядов на 10 приложений. Это наблюдение поведения при фактической кардинальности 1–6 тыс. рядов, а не измерение предельной кардинальности; для неё нужен генератор с большей интенсивностью запросов или длительное накопление рядов. Результаты — в [«Результатах замеров»](results.md).

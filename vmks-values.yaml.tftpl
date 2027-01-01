@@ -110,11 +110,16 @@ vmcluster:
         search.maxConcurrentRequests: "128"
         search.maxQueueDuration: "60s"
         # Ограничиваем размер кэшей долей памяти: при 300 приложениях и ~2 млн рядов
-        # кэши (tsid, indexdb/dataBlocks, metricIDs) при дефолтных 60 % от 8Gi
-        # занимают ~4.8 GiB и оставляют мало места под merge частей и ingestion.
+        # кэши (tsid, indexdb/dataBlocks, metricIDs) при дефолтных 60 %
+        # занимают около 7 GiB и не оставляют места под merge частей и ingestion.
         # 40 % сжимают кэши до ~3.2 GiB. Ниже (30 % от 6Gi) кэшей не хватало:
         # cache miss по indexdb → больше чтений с диска, и половина строк
         # вставлялась «медленно» (vm_slow_row_inserts_total ~49 %).
+        # Сравнение с memory.allowedBytes (issue #43): 3200MiB при 8Gi дают тот же
+        # потолок кэша ~3.2 GiB (cache miss 2.5–3.2 %), а 6GiB при лимите 12Gi
+        # снижают cache miss до ~1.75 % и slow inserts до ~2.5 %, но поднимают
+        # working set до 5.9–8.4 GiB на Pod и потребление памяти кластера. Для
+        # профиля 15 000 правил выбран компактный вариант 40 % / 8Gi.
         memory.allowedPercent: "40"
         # С v1.105.0 лимит вычисляется автоматически и может быть слишком мал при 16 concurrent + 4Gi;
         # фиксируем явно, чтобы запросы вроде topk(5, sum(vmalert_alerts_firing{…}) by(…)) не падали с 422.
@@ -152,13 +157,18 @@ vmcluster:
     vmselect:
       useDefaultResources: false
       priorityClassName: vmks-critical
-      # Целевой профиль — 15 000 правил (300 app × 50). 6 реплик × 128 concurrent
-      # = 768 параллельных select. На 4 репликах при 15 000 правил
-      # vm_concurrent_select_current упирался в 128 (лимит на Pod) и появлялись
-      # 429 (vm_concurrent_select_limit_reached_total) — vmalert не успевал
-      # восстановить ALERTS_FOR_STATE, цикл оценки растягивался за 60 с.
+      # Целевой профиль — 15 000 правил (300 app × 50). Замер #42/#47 на 6×6:
+      # 128 concurrent / 8 workers при 4Gi — все 6 vmselect ушли в OOMKilled
+      # (exit 137), ingress отвечал 503; 64/4 стабилен в установившемся режиме,
+      # но 3/6 vmselect упали с OOMKilled при rolling restart vmstorage;
+      # 48/4 пережил rolling restart vmstorage без рестартов vmselect; лимит
+      # параллельности достигался (vm_concurrent_select_limit_reached_total
+      # ~108/с), но таймаутов и HTTP-ошибок не было
+      # (vm_concurrent_select_limit_timeout_total=0,
+      # vm_http_request_errors_total=0). Поэтому 48 concurrent и 4 workers:
+      # меньше параллельных запросов и меньше памяти на каждый запрос.
       # Память: на 2Gi все реплики падали с OOMKilled (exit 137); рабочее
-      # потребление vmselect ~1–2 GiB, 4Gi дают запас ~2x.
+      # потребление vmselect ~1.5–3 GiB, 4Gi дают запас.
       replicaCount: 6
       podDisruptionBudget:
         # 6 реплик, раскладка 2 / 2 / 2 по зонам a/d/f. Потеря зоны оставляет
@@ -199,27 +209,29 @@ vmcluster:
                 storage: 2Gi
       # При большом числе VMRule vmalert шлёт много запросов (restore ALERTS_FOR_STATE + eval).
       # Дефолт maxConcurrentRequests=2 даёт 429 и "couldn't start executing in 10s".
-      # 128 на реплику: поднимать до 256 пробовали — без запаса CPU на vmstorage
-      # запросы vmalert падают по 5-минутному query timeout (`context deadline exceeded`).
+      # При 128/8 и 4Gi кластер падал с OOMKilled; 48/4 на 6 репликах переживает
+      # rolling restart vmstorage без 429 и OOM, но цикл оценки на 15 000 правил
+      # растягивается до ~340 с (evaluationInterval 1m) и упирается в CPU узлов.
       extraArgs:
-        search.maxConcurrentRequests: "128"
+        search.maxConcurrentRequests: "48"
         search.maxQueueDuration: "60s"
         # Согласовать с queryTimeout в defaultDatasources (иначе vmselect обрежет раньше Grafana).
         search.maxQueryDuration: 300s
         search.maxLabelsAPIDuration: 120s
         # Согласовать с vmstorage: иначе тяжёлые запросы по vmalert_* могут резаться на одном из слоёв.
         search.maxUniqueTimeseries: "5000000"
-        # Даём тяжёлым панелям больше CPU-воркеров на один запрос.
-        search.maxWorkersPerQuery: "8"
+        # Меньше воркеров на запрос — ниже пиковая память и конкуренция за CPU vmstorage.
+        search.maxWorkersPerQuery: "4"
         # Дедупликация (согласовано с vmstorage.extraArgs.dedup.minScrapeInterval).
         # 20s = vmagent.spec.scrapeInterval (явно зафиксирован в этом файле).
         dedup.minScrapeInterval: 20s
       # На 15 000 правил working set доходил до ~1.2 GiB в спокойном состоянии,
-      # но при 128 concurrent запросов от 2 vmalert Pod'ов упирался в лимит 2Gi
-      # и все 4 реплики падали с OOMKilled (exit 137) — vmselect целиком уходил
-      # в CrashLoopBackOff, ingress отвечал 503, snapshots терялись.
-      # Memory: 4Gi (запас ~2x к наблюдавшемуся), requests 1536Mi.
-      # CPU: limits 4 (при limits 1 было CFS throttling на 128 concurrent).
+      # но при 128 concurrent запросов и 8 workers Pod'ы vmselect упирались в
+      # лимит памяти и все 6 реплик падали с OOMKilled (exit 137) — ingress
+      # отвечал 503, snapshots терялись.
+      # Замер #42: при 48/4 наблюдалось ~2.4–2.9 GiB working set на Pod,
+      # поэтому память не снижается. Memory: 4Gi, requests 1536Mi.
+      # CPU: limits 4 (при 128 concurrent было CFS throttling).
       resources:
         limits:
           cpu: "4"
