@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 650" width="972" height="650" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Рост CPU и памяти при увеличении числа правил</title>
+  <desc id="desc">Линейные графики среднего CPU и памяти на Pod для vmalert, vmstorage и vmselect на порогах от 500 до 15000 правил. На 15000 правил конфигурация 128/8 перегружена, все vmselect получили OOMKilled.</desc>
+  <rect width="972" height="650" fill="#f8fafc"/>
+  <text x="24" y="44" font-size="27" fill="#0f172a" font-weight="700">Рост нагрузки: CPU и память на Pod</text>
+  <text x="24" y="72" font-size="14" fill="#475569">Базовый прогон, конфигурация 128/8. Последний порог — перегруженный режим, а не финальная конфигурация.</text>
+
+  <line x1="40" y1="106" x2="66" y2="106" stroke="#2563eb" stroke-width="3"/>
+  <text x="74" y="110" font-size="12" fill="#334155">vmalert</text>
+  <line x1="166" y1="106" x2="192" y2="106" stroke="#d97706" stroke-width="3"/>
+  <text x="200" y="110" font-size="12" fill="#334155">vmstorage</text>
+  <line x1="302" y1="106" x2="328" y2="106" stroke="#7c3aed" stroke-width="3"/>
+  <text x="336" y="110" font-size="12" fill="#334155">vmselect</text>
+  <text x="948" y="110" font-size="11.5" fill="#64748b" text-anchor="end">500 · 3 000 · 6 000 · 9 000 · 12 000 · 15 000 правил</text>
+
+  <rect x="24" y="130" width="446" height="390" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="158" font-size="15" fill="#0f172a" font-weight="700">CPU, millicores на Pod</text>
+  <rect x="392" y="190" width="48" height="250" fill="#fef2f2"/>
+  <text x="421" y="180" font-size="10.5" fill="#dc2626" text-anchor="middle" font-weight="700">128/8 · OOM</text>
+
+  <line x1="80" y1="440" x2="440" y2="440" stroke="#cbd5e1"/>
+  <line x1="80" y1="377.5" x2="440" y2="377.5" stroke="#e2e8f0"/>
+  <line x1="80" y1="315" x2="440" y2="315" stroke="#e2e8f0"/>
+  <line x1="80" y1="252.5" x2="440" y2="252.5" stroke="#e2e8f0"/>
+  <line x1="80" y1="190" x2="440" y2="190" stroke="#e2e8f0"/>
+  <text x="70" y="444" font-size="10.5" fill="#64748b" text-anchor="end">0</text>
+  <text x="70" y="381.5" font-size="10.5" fill="#64748b" text-anchor="end">1 000</text>
+  <text x="70" y="319" font-size="10.5" fill="#64748b" text-anchor="end">2 000</text>
+  <text x="70" y="256.5" font-size="10.5" fill="#64748b" text-anchor="end">3 000</text>
+  <text x="70" y="194" font-size="10.5" fill="#64748b" text-anchor="end">4 000</text>
+
+  <polyline points="90,439.4 157,413.6 224,323 291,222.1 358,224.4 425,327.2" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+  <polyline points="90,438.2 157,426.9 224,400.6 291,345.1 358,302.8 425,283.3" fill="none" stroke="#d97706" stroke-width="2.5"/>
+  <polyline points="90,439.4 157,427.7 224,393.6 291,340.9 358,365.5 425,330.2" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
+
+  <g fill="#2563eb">
+    <circle cx="90" cy="439.4" r="3.5"/><circle cx="157" cy="413.6" r="3.5"/><circle cx="224" cy="323" r="3.5"/><circle cx="291" cy="222.1" r="3.5"/><circle cx="358" cy="224.4" r="3.5"/><circle cx="425" cy="327.2" r="3.5"/>
+  </g>
+  <g fill="#d97706">
+    <circle cx="90" cy="438.2" r="3.5"/><circle cx="157" cy="426.9" r="3.5"/><circle cx="224" cy="400.6" r="3.5"/><circle cx="291" cy="345.1" r="3.5"/><circle cx="358" cy="302.8" r="3.5"/><circle cx="425" cy="283.3" r="3.5"/>
+  </g>
+  <g fill="#7c3aed">
+    <circle cx="90" cy="439.4" r="3.5"/><circle cx="157" cy="427.7" r="3.5"/><circle cx="224" cy="393.6" r="3.5"/><circle cx="291" cy="340.9" r="3.5"/><circle cx="358" cy="365.5" r="3.5"/><circle cx="425" cy="330.2" r="3.5"/>
+  </g>
+
+  <text x="415" y="273" font-size="11" fill="#b45309" text-anchor="end" font-weight="700">2 507m</text>
+  <text x="433" y="320" font-size="11" fill="#6d28d9" font-weight="700">1 757m</text>
+  <text x="433" y="350" font-size="11" fill="#1d4ed8" font-weight="700">1 804m</text>
+
+  <g font-size="10.5" fill="#64748b" text-anchor="middle">
+    <text x="90" y="466">500</text><text x="157" y="466">3 000</text><text x="224" y="466">6 000</text><text x="291" y="466">9 000</text><text x="358" y="466">12 000</text><text x="425" y="466">15 000</text>
+  </g>
+  <text x="40" y="500" font-size="11" fill="#64748b">vmalert перезапускался при росте числа ConfigMap:</text>
+  <text x="40" y="516" font-size="11" fill="#64748b">его CPU и память не обязаны расти монотонно.</text>
+
+  <rect x="502" y="130" width="446" height="390" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="518" y="158" font-size="15" fill="#0f172a" font-weight="700">Память, MiB working set на Pod</text>
+  <rect x="868" y="190" width="50" height="250" fill="#fef2f2"/>
+  <text x="893" y="180" font-size="10.5" fill="#dc2626" text-anchor="middle" font-weight="700">128/8 · OOM</text>
+
+  <line x1="548" y1="440" x2="918" y2="440" stroke="#cbd5e1"/>
+  <line x1="548" y1="398.3" x2="918" y2="398.3" stroke="#e2e8f0"/>
+  <line x1="548" y1="356.7" x2="918" y2="356.7" stroke="#e2e8f0"/>
+  <line x1="548" y1="315" x2="918" y2="315" stroke="#e2e8f0"/>
+  <line x1="548" y1="273.3" x2="918" y2="273.3" stroke="#e2e8f0"/>
+  <line x1="548" y1="231.7" x2="918" y2="231.7" stroke="#e2e8f0"/>
+  <line x1="548" y1="190" x2="918" y2="190" stroke="#e2e8f0"/>
+  <text x="538" y="444" font-size="10.5" fill="#64748b" text-anchor="end">0</text>
+  <text x="538" y="402.3" font-size="10.5" fill="#64748b" text-anchor="end">1 000</text>
+  <text x="538" y="360.7" font-size="10.5" fill="#64748b" text-anchor="end">2 000</text>
+  <text x="538" y="319" font-size="10.5" fill="#64748b" text-anchor="end">3 000</text>
+  <text x="538" y="277.3" font-size="10.5" fill="#64748b" text-anchor="end">4 000</text>
+  <text x="538" y="235.7" font-size="10.5" fill="#64748b" text-anchor="end">5 000</text>
+  <text x="538" y="194" font-size="10.5" fill="#64748b" text-anchor="end">6 000</text>
+
+  <polyline points="566,437.8 633,425 700,392.1 767,303 834,229.9 901,339.3" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+  <polyline points="566,428.5 633,399.8 700,345.7 767,271.7 834,236.7 901,241.9" fill="none" stroke="#d97706" stroke-width="2.5"/>
+  <polyline points="566,436.6 633,432.5 700,431.3 767,397.5 834,378.4 901,296.9" fill="none" stroke="#7c3aed" stroke-width="2.5"/>
+
+  <g fill="#2563eb">
+    <circle cx="566" cy="437.8" r="3.5"/><circle cx="633" cy="425" r="3.5"/><circle cx="700" cy="392.1" r="3.5"/><circle cx="767" cy="303" r="3.5"/><circle cx="834" cy="229.9" r="3.5"/><circle cx="901" cy="339.3" r="3.5"/>
+  </g>
+  <g fill="#d97706">
+    <circle cx="566" cy="428.5" r="3.5"/><circle cx="633" cy="399.8" r="3.5"/><circle cx="700" cy="345.7" r="3.5"/><circle cx="767" cy="271.7" r="3.5"/><circle cx="834" cy="236.7" r="3.5"/><circle cx="901" cy="241.9" r="3.5"/>
+  </g>
+  <g fill="#7c3aed">
+    <circle cx="566" cy="436.6" r="3.5"/><circle cx="633" cy="432.5" r="3.5"/><circle cx="700" cy="431.3" r="3.5"/><circle cx="767" cy="397.5" r="3.5"/><circle cx="834" cy="378.4" r="3.5"/><circle cx="901" cy="296.9" r="3.5"/>
+  </g>
+
+  <text x="891" y="230" font-size="11" fill="#b45309" text-anchor="end" font-weight="700">4 752 MiB</text>
+  <text x="891" y="286" font-size="11" fill="#6d28d9" text-anchor="end" font-weight="700">3 432 MiB</text>
+  <text x="891" y="355" font-size="11" fill="#1d4ed8" text-anchor="end" font-weight="700">2 417 MiB</text>
+
+  <g font-size="10.5" fill="#64748b" text-anchor="middle">
+    <text x="566" y="466">500</text><text x="633" y="466">3 000</text><text x="700" y="466">6 000</text><text x="767" y="466">9 000</text><text x="834" y="466">12 000</text><text x="901" y="466">15 000</text>
+  </g>
+  <text x="518" y="500" font-size="11" fill="#64748b">На 15 000 все шесть vmselect получили OOMKilled.</text>
+  <text x="518" y="516" font-size="11" fill="#64748b">Для устойчивого режима используйте замер 48/4.</text>
+
+  <rect x="24" y="540" width="924" height="80" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="568" font-size="12" fill="#334155"><tspan font-weight="700" fill="#0f172a">Остальные компоненты на 15 000:</tspan> vminsert — 408m / 228 MiB · vmagent — 1 228m / 367 MiB · operator — 35m / 275 MiB.</text>
+  <text x="40" y="594" font-size="11.5" fill="#64748b">CPU и память vmalert на высоких порогах колеблются из-за пересоздания Pod'ов; последний снимок снят при перегрузке vmselect.</text>
+</svg>

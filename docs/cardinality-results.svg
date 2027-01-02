@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 630" width="972" height="630" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Фактическая и расчётная кардинальность в трёх профилях</title>
+  <desc id="desc">В трёх профилях по 10 приложений наблюдалось от 277 до 5 577 рядов вместо расчётных 37 500–375 000. Максимум наблюдения составляет 14,9 процента расчёта в первом профиле и около одного процента во втором и третьем. Тяжёлый запрос занимает 907, 50 и 173 миллисекунды, цикл группы приложений — 0,45, 0,18 и 0,28 секунды.</desc>
+  <rect width="972" height="630" fill="#f8fafc"/>
+  <text x="24" y="44" font-size="27" fill="#0f172a" font-weight="700">Высокая кардинальность: расчётный максимум не достигнут</text>
+  <text x="24" y="72" font-size="14" fill="#475569">Три профиля по 10 приложений. Наблюдение count(app_requests_total) в течение 4–5 минут.</text>
+
+  <rect x="24" y="100" width="924" height="300" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="130" font-size="15" fill="#0f172a" font-weight="700">Наблюдаемые ряды относительно расчётного числа</text>
+  <text x="40" y="151" font-size="11" fill="#64748b">Масштаб полос — 0–15 % от расчёта. Тёмный участок — минимум, светлый — максимум наблюдения.</text>
+
+  <text x="40" y="182" font-size="12" fill="#0f172a" font-weight="700">1 · 5 tenants / 10 routes / a,d,f</text>
+  <text x="40" y="203" font-size="10.5" fill="#64748b">расчётно 3 750 на приложение · 37 500 на 10</text>
+  <rect x="360" y="174" width="400" height="32" fill="#f1f5f9" rx="5"/>
+  <rect x="360" y="174" width="396.6" height="32" fill="#bfdbfe" rx="5"/>
+  <rect x="360" y="174" width="219.9" height="32" fill="#2563eb" rx="5"/>
+  <text x="778" y="195" font-size="11.5" fill="#0f172a" font-weight="700">3 093 → 5 577</text>
+  <text x="932" y="195" font-size="12" fill="#1d4ed8" text-anchor="end" font-weight="700">14,9 %</text>
+
+  <text x="40" y="252" font-size="12" fill="#0f172a" font-weight="700">2 · 50 tenants / 10 routes / a</text>
+  <text x="40" y="273" font-size="10.5" fill="#64748b">расчётно 12 500 на приложение · 125 000 на 10</text>
+  <rect x="360" y="244" width="400" height="32" fill="#f1f5f9" rx="5"/>
+  <rect x="360" y="244" width="25.9" height="32" fill="#bfdbfe" rx="5"/>
+  <rect x="360" y="244" width="5.9" height="32" fill="#2563eb" rx="3"/>
+  <text x="400" y="265" font-size="11.5" fill="#0f172a" font-weight="700">277 → 1 214</text>
+  <text x="932" y="265" font-size="12" fill="#1d4ed8" text-anchor="end" font-weight="700">1,0 %</text>
+
+  <text x="40" y="322" font-size="12" fill="#0f172a" font-weight="700">3 · 50 tenants / 10 routes / a,d,f</text>
+  <text x="40" y="343" font-size="10.5" fill="#64748b">расчётно 37 500 на приложение · 375 000 на 10</text>
+  <rect x="360" y="314" width="400" height="32" fill="#f1f5f9" rx="5"/>
+  <rect x="360" y="314" width="27.4" height="32" fill="#bfdbfe" rx="5"/>
+  <rect x="360" y="314" width="5.8" height="32" fill="#2563eb" rx="3"/>
+  <text x="402" y="335" font-size="11.5" fill="#0f172a" font-weight="700">818 → 3 849</text>
+  <text x="932" y="335" font-size="12" fill="#1d4ed8" text-anchor="end" font-weight="700">1,0 %</text>
+
+  <text x="40" y="386" font-size="10.5" fill="#64748b">Процент справа — максимум наблюдения от расчётного числа рядов. Генератор не успевает создать все комбинации лейблов.</text>
+
+  <rect x="24" y="420" width="446" height="150" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="450" font-size="15" fill="#0f172a" font-weight="700">Тяжёлый запрос, wall</text>
+  <text x="40" y="470" font-size="10.5" fill="#64748b">миллисекунды; шкала до 1 000 мс</text>
+
+  <text x="40" y="499" font-size="11" fill="#475569">1</text>
+  <rect x="80" y="486" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="80" y="486" width="263" height="15" fill="#7c3aed" rx="3"/>
+  <text x="450" y="499" font-size="11.5" fill="#6d28d9" text-anchor="end" font-weight="700">907 мс</text>
+
+  <text x="40" y="529" font-size="11" fill="#475569">2</text>
+  <rect x="80" y="516" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="80" y="516" width="14.5" height="15" fill="#7c3aed" rx="3"/>
+  <text x="450" y="529" font-size="11.5" fill="#6d28d9" text-anchor="end" font-weight="700">50 мс</text>
+
+  <text x="40" y="559" font-size="11" fill="#475569">3</text>
+  <rect x="80" y="546" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="80" y="546" width="50.2" height="15" fill="#7c3aed" rx="3"/>
+  <text x="450" y="559" font-size="11.5" fill="#6d28d9" text-anchor="end" font-weight="700">173 мс</text>
+
+  <rect x="502" y="420" width="446" height="150" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="518" y="450" font-size="15" fill="#0f172a" font-weight="700">Цикл app-группы, секунды</text>
+  <text x="518" y="470" font-size="10.5" fill="#64748b">шкала до 0,5 с; ошибок и рестартов нет</text>
+
+  <text x="518" y="499" font-size="11" fill="#475569">1</text>
+  <rect x="558" y="486" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="558" y="486" width="261" height="15" fill="#0f766e" rx="3"/>
+  <text x="932" y="499" font-size="11.5" fill="#0f766e" text-anchor="end" font-weight="700">0,45 с</text>
+
+  <text x="518" y="529" font-size="11" fill="#475569">2</text>
+  <rect x="558" y="516" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="558" y="516" width="104.4" height="15" fill="#0f766e" rx="3"/>
+  <text x="932" y="529" font-size="11.5" fill="#0f766e" text-anchor="end" font-weight="700">0,18 с</text>
+
+  <text x="518" y="559" font-size="11" fill="#475569">3</text>
+  <rect x="558" y="546" width="290" height="15" fill="#f1f5f9" rx="3"/>
+  <rect x="558" y="546" width="162.4" height="15" fill="#0f766e" rx="3"/>
+  <text x="932" y="559" font-size="11.5" fill="#0f766e" text-anchor="end" font-weight="700">0,28 с</text>
+
+  <text x="24" y="604" font-size="12" fill="#475569">Это поведение при фактически накопленных 277–5 577 рядах, а не проверка потолка 37 500 рядов на приложение.</text>
+</svg>
