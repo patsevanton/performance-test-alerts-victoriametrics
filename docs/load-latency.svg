@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 710" width="972" height="710" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Длительность цикла оценки, параллелизм и HTTP RPS по порогам</title>
+  <desc id="desc">На 9000 правил максимальный цикл vmalert составляет 56,75 секунды, на 15000 — 130,87 секунды при интервале 60 секунд. На 12000 данных нет. Параллелизм vmselect достигает 128, HTTP RPS — 268 на 9000 правил.</desc>
+  <rect width="972" height="710" fill="#f8fafc"/>
+  <text x="24" y="44" font-size="27" fill="#0f172a" font-weight="700">Цикл оценки обгоняет evaluationInterval</text>
+  <text x="24" y="72" font-size="14" fill="#475569">Базовый прогон 128/8. Максимум vmalert_iteration_duration_seconds, параллелизм и HTTP RPS.</text>
+
+  <rect x="24" y="100" width="924" height="290" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="130" font-size="15" fill="#0f172a" font-weight="700">Максимальный цикл оценки, секунды</text>
+  <text x="936" y="130" font-size="11.5" fill="#64748b" text-anchor="end">чем ниже, тем лучше</text>
+
+  <line x1="90" y1="320" x2="900" y2="320" stroke="#cbd5e1"/>
+  <line x1="90" y1="266.4" x2="900" y2="266.4" stroke="#e2e8f0"/>
+  <line x1="90" y1="212.9" x2="900" y2="212.9" stroke="#e2e8f0"/>
+  <line x1="90" y1="170" x2="900" y2="170" stroke="#e2e8f0"/>
+  <text x="78" y="324" font-size="10.5" fill="#64748b" text-anchor="end">0</text>
+  <text x="78" y="270.4" font-size="10.5" fill="#64748b" text-anchor="end">50</text>
+  <text x="78" y="216.9" font-size="10.5" fill="#64748b" text-anchor="end">100</text>
+  <text x="78" y="174" font-size="10.5" fill="#64748b" text-anchor="end">140</text>
+
+  <line x1="90" y1="255.7" x2="900" y2="255.7" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="890" y="247" font-size="11" fill="#dc2626" text-anchor="end" font-weight="700">evaluationInterval: 60 с</text>
+
+  <rect x="114" y="319.4" width="72" height="0.6" fill="#2563eb" rx="2"/>
+  <rect x="244" y="319" width="72" height="1" fill="#2563eb" rx="2"/>
+  <rect x="374" y="316.6" width="72" height="3.4" fill="#2563eb" rx="2"/>
+  <rect x="504" y="259.2" width="72" height="60.8" fill="#d97706" rx="4"/>
+  <rect x="634" y="180" width="72" height="140" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5 4" rx="4"/>
+  <rect x="764" y="179.8" width="72" height="140.2" fill="#dc2626" rx="4"/>
+
+  <text x="150" y="308" font-size="11.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">0,58 с</text>
+  <text x="280" y="306" font-size="11.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">0,94 с</text>
+  <text x="410" y="303" font-size="11.5" fill="#1d4ed8" text-anchor="middle" font-weight="700">3,21 с</text>
+  <text x="540" y="248" font-size="12" fill="#b45309" text-anchor="middle" font-weight="700">56,75 с</text>
+  <text x="670" y="238" font-size="11.5" fill="#64748b" text-anchor="middle" font-weight="700">нет данных</text>
+  <text x="670" y="256" font-size="10.5" fill="#64748b" text-anchor="middle">пропуск скрейпа</text>
+  <text x="800" y="169" font-size="12" fill="#dc2626" text-anchor="middle" font-weight="700">130,87 с</text>
+
+  <g font-size="11" fill="#475569" text-anchor="middle">
+    <text x="150" y="350">500</text><text x="280" y="350">3 000</text><text x="410" y="350">6 000</text><text x="540" y="350">9 000</text><text x="670" y="350">12 000</text><text x="800" y="350">15 000</text>
+  </g>
+  <text x="40" y="378" font-size="11.5" fill="#64748b">Порог 12 000 не интерполируется. На 15 000 это ещё базовый замер 128/8; финальный цикл 48/4 — 341,9 с.</text>
+
+  <rect x="24" y="410" width="446" height="240" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="440" font-size="15" fill="#0f172a" font-weight="700">Параллелизм vmselect, max</text>
+  <text x="40" y="460" font-size="11" fill="#64748b">vm_concurrent_select_current</text>
+  <line x1="62" y1="580" x2="440" y2="580" stroke="#cbd5e1"/>
+
+  <rect x="66" y="580" width="38" height="0" fill="#7c3aed"/>
+  <rect x="131" y="580" width="38" height="0" fill="#7c3aed"/>
+  <rect x="196" y="577.9" width="38" height="2.1" fill="#7c3aed" rx="2"/>
+  <rect x="261" y="544.3" width="38" height="35.7" fill="#7c3aed" rx="3"/>
+  <rect x="326" y="568.6" width="38" height="11.4" fill="#7c3aed" rx="2"/>
+  <rect x="391" y="488.6" width="38" height="91.4" fill="#dc2626" rx="3"/>
+
+  <g font-size="10.5" fill="#334155" text-anchor="middle" font-weight="700">
+    <text x="85" y="572">0</text><text x="150" y="572">0</text><text x="215" y="570">3</text><text x="280" y="536">50</text><text x="345" y="561">16</text><text x="410" y="480">128</text>
+  </g>
+  <g font-size="10" fill="#64748b" text-anchor="middle">
+    <text x="85" y="604">500</text><text x="150" y="604">3k</text><text x="215" y="604">6k</text><text x="280" y="604">9k</text><text x="345" y="604">12k</text><text x="410" y="604">15k</text>
+  </g>
+  <text x="40" y="632" font-size="11" fill="#64748b">На 15 000 запросы упираются в лимит 128.</text>
+
+  <rect x="502" y="410" width="446" height="240" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="518" y="440" font-size="15" fill="#0f172a" font-weight="700">HTTP RPS vmselect</text>
+  <text x="518" y="460" font-size="11" fill="#64748b">запросов в секунду</text>
+  <line x1="540" y1="580" x2="918" y2="580" stroke="#cbd5e1"/>
+
+  <rect x="546" y="575.4" width="38" height="4.6" fill="#0f766e" rx="2"/>
+  <rect x="611" y="547.1" width="38" height="32.9" fill="#0f766e" rx="3"/>
+  <rect x="676" y="514.9" width="38" height="65.1" fill="#0f766e" rx="3"/>
+  <rect x="741" y="490.7" width="38" height="89.3" fill="#0f766e" rx="3"/>
+  <rect x="806" y="506.1" width="38" height="73.9" fill="#0f766e" rx="3"/>
+  <rect x="871" y="513.3" width="38" height="66.7" fill="#0f766e" rx="3"/>
+
+  <g font-size="10.5" fill="#0f766e" text-anchor="middle" font-weight="700">
+    <text x="565" y="568">13,8</text><text x="630" y="539">98,7</text><text x="695" y="507">195,2</text><text x="760" y="482">268</text><text x="825" y="498">221,8</text><text x="890" y="505">200</text>
+  </g>
+  <g font-size="10" fill="#64748b" text-anchor="middle">
+    <text x="565" y="604">500</text><text x="630" y="604">3k</text><text x="695" y="604">6k</text><text x="760" y="604">9k</text><text x="825" y="604">12k</text><text x="890" y="604">15k</text>
+  </g>
+  <text x="518" y="632" font-size="11" fill="#64748b">Снижение после 9k — очереди и пропуски скрейпа.</text>
+
+  <text x="24" y="684" font-size="12" fill="#475569">Control plane не перегружен: kube-apiserver на всех порогах — 17,5–19,0 RPS, p99 26–40 мс, CPU 79–90m.</text>
+</svg>

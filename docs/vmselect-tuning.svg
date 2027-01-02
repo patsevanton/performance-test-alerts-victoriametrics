@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 690" width="972" height="690" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Сравнение настроек параллелизма vmselect</title>
+  <desc id="desc">128/8 вызывает OOM всех vmselect. 64/4 стабилен, но при rolling restart vmstorage три vmselect падают. 32/4 и 48/4 проходят обе проверки. Выбрана 48/4, цикл оценки 341,9 секунды, таймаутов и HTTP ошибок нет.</desc>
+  <rect width="972" height="690" fill="#f8fafc"/>
+  <text x="24" y="44" font-size="27" fill="#0f172a" font-weight="700">Параллелизм vmselect: меньше — не значит быстрее</text>
+  <text x="24" y="72" font-size="14" fill="#475569">15 000 правил · 6 реплик · лимит 4 GiB. Менялись maxConcurrentRequests / maxWorkersPerQuery.</text>
+
+  <rect x="24" y="100" width="560" height="440" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="130" font-size="12" fill="#64748b" font-weight="700">КОМБИНАЦИЯ</text>
+  <text x="186" y="130" font-size="12" fill="#64748b" font-weight="700">УСТАНОВИВШИЙСЯ РЕЖИМ</text>
+  <text x="382" y="130" font-size="12" fill="#64748b" font-weight="700">ROLLING RESTART</text>
+
+  <rect x="40" y="150" width="516" height="80" fill="#f8fafc" rx="8"/>
+  <text x="56" y="184" font-size="18" fill="#0f172a" font-weight="700">128 / 8</text>
+  <text x="56" y="205" font-size="10.5" fill="#64748b">запросов · workers</text>
+  <rect x="186" y="164" width="174" height="50" fill="#fef2f2" stroke="#fca5a5" rx="7"/>
+  <text x="273" y="184" font-size="12" fill="#dc2626" text-anchor="middle" font-weight="700">6/6 OOMKilled</text>
+  <text x="273" y="203" font-size="11" fill="#dc2626" text-anchor="middle">ingress 503</text>
+  <rect x="382" y="164" width="154" height="50" fill="#f8fafc" stroke="#cbd5e1" rx="7"/>
+  <text x="459" y="194" font-size="12" fill="#64748b" text-anchor="middle">не проверялся</text>
+
+  <rect x="40" y="240" width="516" height="80" fill="#f8fafc" rx="8"/>
+  <text x="56" y="274" font-size="18" fill="#0f172a" font-weight="700">64 / 4</text>
+  <text x="56" y="295" font-size="10.5" fill="#64748b">запросов · workers</text>
+  <rect x="186" y="254" width="174" height="50" fill="#f0fdf4" stroke="#86efac" rx="7"/>
+  <text x="273" y="284" font-size="12" fill="#15803d" text-anchor="middle" font-weight="700">стабилен</text>
+  <rect x="382" y="254" width="154" height="50" fill="#fef2f2" stroke="#fca5a5" rx="7"/>
+  <text x="459" y="275" font-size="12" fill="#dc2626" text-anchor="middle" font-weight="700">3/6 OOMKilled</text>
+  <text x="459" y="294" font-size="10.5" fill="#dc2626" text-anchor="middle">при обновлении vmstorage</text>
+
+  <rect x="40" y="330" width="516" height="80" fill="#f8fafc" rx="8"/>
+  <text x="56" y="364" font-size="18" fill="#0f172a" font-weight="700">32 / 4</text>
+  <text x="56" y="385" font-size="10.5" fill="#64748b">запросов · workers</text>
+  <rect x="186" y="344" width="174" height="50" fill="#f0fdf4" stroke="#86efac" rx="7"/>
+  <text x="273" y="374" font-size="12" fill="#15803d" text-anchor="middle" font-weight="700">стабилен</text>
+  <rect x="382" y="344" width="154" height="50" fill="#f0fdf4" stroke="#86efac" rx="7"/>
+  <text x="459" y="374" font-size="12" fill="#15803d" text-anchor="middle" font-weight="700">без рестартов</text>
+
+  <rect x="40" y="420" width="516" height="100" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="8"/>
+  <text x="56" y="454" font-size="18" fill="#1d4ed8" font-weight="700">48 / 4</text>
+  <rect x="56" y="468" width="86" height="24" fill="#2563eb" rx="5"/>
+  <text x="99" y="484" font-size="10.5" fill="#ffffff" text-anchor="middle" font-weight="700">ВЫБРАН</text>
+  <rect x="186" y="434" width="174" height="58" fill="#f0fdf4" stroke="#86efac" rx="7"/>
+  <text x="273" y="457" font-size="12" fill="#15803d" text-anchor="middle" font-weight="700">стабилен</text>
+  <text x="273" y="477" font-size="10.5" fill="#15803d" text-anchor="middle">HTTP-ошибок нет</text>
+  <rect x="382" y="434" width="154" height="58" fill="#f0fdf4" stroke="#86efac" rx="7"/>
+  <text x="459" y="457" font-size="12" fill="#15803d" text-anchor="middle" font-weight="700">без рестартов</text>
+  <text x="459" y="477" font-size="10.5" fill="#15803d" text-anchor="middle">запас к лимиту 4 GiB</text>
+  <text x="56" y="510" font-size="10.5" fill="#475569">32/4 тоже прошёл проверки; 48/4 даёт больше параллелизма.</text>
+
+  <rect x="608" y="100" width="340" height="440" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="624" y="130" font-size="15" fill="#0f172a" font-weight="700">Финальный замер 48/4</text>
+  <text x="624" y="151" font-size="11" fill="#64748b">15 000 правил, максимум цикла vmalert</text>
+  <text x="624" y="192" font-size="34" fill="#dc2626" font-weight="700">341,9 с</text>
+  <text x="770" y="192" font-size="12" fill="#64748b">при интервале 60 с</text>
+
+  <text x="720" y="232" font-size="11" fill="#475569" text-anchor="end">интервал · 60 с</text>
+  <rect x="730" y="220" width="35" height="14" fill="#94a3b8" rx="3"/>
+  <text x="720" y="262" font-size="11" fill="#dc2626" text-anchor="end" font-weight="700">цикл · 342 с</text>
+  <rect x="730" y="250" width="200" height="14" fill="#dc2626" rx="3"/>
+
+  <line x1="624" y1="284" x2="932" y2="284" stroke="#e2e8f0"/>
+  <text x="624" y="310" font-size="12" fill="#475569">p99 запросов vmselect</text>
+  <text x="932" y="310" font-size="13" fill="#0f172a" text-anchor="end" font-weight="700">32,8 с</text>
+  <line x1="624" y1="322" x2="932" y2="322" stroke="#e2e8f0"/>
+  <text x="624" y="346" font-size="12" fill="#475569">достижение лимита параллельности</text>
+  <text x="932" y="346" font-size="13" fill="#0f172a" text-anchor="end" font-weight="700">~108/с</text>
+  <line x1="624" y1="358" x2="932" y2="358" stroke="#e2e8f0"/>
+  <text x="624" y="382" font-size="12" fill="#475569">частота оценок правил</text>
+  <text x="932" y="382" font-size="13" fill="#0f172a" text-anchor="end" font-weight="700">108,5/с</text>
+  <line x1="624" y1="394" x2="932" y2="394" stroke="#e2e8f0"/>
+  <text x="624" y="418" font-size="12" fill="#475569">пропущенные итерации</text>
+  <text x="932" y="418" font-size="13" fill="#b45309" text-anchor="end" font-weight="700">~2,27/с</text>
+  <line x1="624" y1="430" x2="932" y2="430" stroke="#e2e8f0"/>
+  <text x="624" y="454" font-size="12" fill="#475569">ошибки исполнения правил</text>
+  <text x="932" y="454" font-size="13" fill="#0f172a" text-anchor="end" font-weight="700">~0,03/с</text>
+  <line x1="624" y1="466" x2="932" y2="466" stroke="#e2e8f0"/>
+  <text x="624" y="490" font-size="12" fill="#475569">таймауты / HTTP-ошибки</text>
+  <text x="932" y="490" font-size="13" fill="#15803d" text-anchor="end" font-weight="700">0 / 0</text>
+  <text x="624" y="520" font-size="10.5" fill="#64748b">Запросы ждут в очереди, а не получают 429/503.</text>
+
+  <rect x="24" y="560" width="924" height="110" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="12"/>
+  <text x="40" y="586" font-size="11.5" fill="#475569" font-weight="700">vmselect · RAM</text>
+  <text x="246" y="586" font-size="11.5" fill="#0f172a" text-anchor="end" font-weight="700">max 2,75 / 4 GiB</text>
+  <rect x="40" y="598" width="222" height="12" fill="#e2e8f0" rx="4"/>
+  <rect x="40" y="598" width="152.8" height="12" fill="#7c3aed" rx="4"/>
+  <text x="40" y="628" font-size="10.5" fill="#64748b">среднее — 2,4 GiB</text>
+
+  <text x="276" y="586" font-size="11.5" fill="#475569" font-weight="700">vmselect · CPU</text>
+  <text x="498" y="586" font-size="11.5" fill="#0f172a" text-anchor="end" font-weight="700">max 1,9 / 4 ядра</text>
+  <rect x="276" y="598" width="222" height="12" fill="#e2e8f0" rx="4"/>
+  <rect x="276" y="598" width="105.5" height="12" fill="#7c3aed" rx="4"/>
+  <text x="276" y="628" font-size="10.5" fill="#64748b">лимит — 4 CPU</text>
+
+  <text x="512" y="586" font-size="11.5" fill="#475569" font-weight="700">vmstorage · RAM</text>
+  <text x="734" y="586" font-size="11.5" fill="#0f172a" text-anchor="end" font-weight="700">max 5,8 / 8 GiB</text>
+  <rect x="512" y="598" width="222" height="12" fill="#e2e8f0" rx="4"/>
+  <rect x="512" y="598" width="161.1" height="12" fill="#d97706" rx="4"/>
+  <text x="512" y="628" font-size="10.5" fill="#64748b">среднее — 4,9 GiB</text>
+
+  <text x="748" y="586" font-size="11.5" fill="#475569" font-weight="700">vmstorage · CPU</text>
+  <text x="948" y="586" font-size="11.5" fill="#0f172a" text-anchor="end" font-weight="700">max 5,6 / 8 ядер</text>
+  <rect x="748" y="598" width="200" height="12" fill="#e2e8f0" rx="4"/>
+  <rect x="748" y="598" width="140" height="12" fill="#d97706" rx="4"/>
+  <text x="748" y="628" font-size="10.5" fill="#64748b">среднее — 4,4 ядра</text>
+  <text x="40" y="655" font-size="10.5" fill="#64748b">Полоса — максимум относительно лимита. Для vmstorage показаны среднее и максимум, для vmselect — средняя память и максимумы.</text>
+</svg>
