@@ -73,26 +73,26 @@ APP_TENANTS × APP_ROUTES × 1 method × 5 endpoint × 5 status_code
 
 `VMRule` ([`chart/templates/vmrule.yaml`](../chart/templates/vmrule.yaml)) содержит 10 базовых алертов: `HighErrorRate`, `CriticalErrorRate`, `HighLatency`, `HighLatencyP99`, `HighAverageLatency`, `HighGoroutineCount`, `CriticalGoroutineCount`, `LowTraffic`, `TrafficSpike`, `ErrorBurst`. Ещё 40 дополнительных `ExtraAlert0xx` дают 50 правил на приложение. Все выражения фильтруются по `job` label, равному имени release, поэтому каждый `VMRule` работает только со своими рядами, и ряды реально существуют в TSDB.
 
-Из 40 `ExtraAlert0xx` **20 правил — тяжёлый PromQL** (помечены `heavy: "true"`), 20 — простой профиль. Распределение классов по 20 тяжёлым при `alerts.extra.count=40`:
+Из 40 `ExtraAlert0xx` **15 правил — тяжёлый PromQL** (помечены `heavy: "true"`), 25 — простой профиль. Распределение классов по 15 тяжёлым при `alerts.extra.count=40`:
 
 | Класс | Правил | Шаблоны (ExtraAlert0xx) |
 | --- | ---: | --- |
-| Subqueries | 4 | 001, 003, 005 (`max_over_time(rate(...)[5m:1m])`), 019 (`stddev_over_time(rate(...)[10m:1m])`) |
-| `changes(...[10m])` | 3 | 002, 004, 006 |
-| Joins | 5 | 007–011 (`* on(route,tenant_id) group_left(region) ...`, `or on(...)`, `and on(...)`) |
-| `label_replace`/`label_join` | 3 | 012–014 (012 — `label_replace` → `tenant_route`, 013 — `label_join` → `tenant_route`, 014 — `label_replace` → `tenant_group`) |
-| `histogram_quantile` по high-card оси | 3 | 015–017 (`sum by (le, tenant_id, route[, status_code])`) |
+| Subqueries | 3 | 001, 003 (`max_over_time(rate(...)[5m:1m])`), 019 (`stddev_over_time(rate(...)[10m:1m])`) |
+| `changes(...[10m])` | 2 | 002, 004 |
+| Joins | 4 | 007–010 (`* on(route,tenant_id) group_left(region) ...`, `or on(...)`, `and on(...)`) |
+| `label_replace`/`label_join` | 2 | 012–013 (012 — `label_replace` → `tenant_route`, 013 — `label_join` → `tenant_route`) |
+| `histogram_quantile` по high-card оси | 2 | 015–016 (`sum by (le, tenant_id, route[, status_code])`) |
 | `*_over_time` + `predict_linear` | 3 | 018–020 (`quantile_over_time`, `stddev_over_time`, `predict_linear`) |
 
-Классы пересекаются: `ExtraAlert019` входит и в subqueries, и в `*_over_time`. Поэтому сумма по строкам таблицы — 21, а уникальных тяжёлых правил на приложение — 20.
+Классы пересекаются: `ExtraAlert019` входит и в subqueries, и в `*_over_time`. Поэтому сумма по строкам таблицы — 16, а уникальных тяжёлых правил на приложение — 15.
 
-Функции `deriv` в шаблоне нет. `[5m:1m]` есть только у `ExtraAlert001/003/005`, у `ExtraAlert002/004/006` — `changes(...[10m])`, ещё одна subquery `[10m:1m]` — у `ExtraAlert019`. `ExtraAlert014` строит `tenant_group`, а не `tenant_route`.
+Функции `deriv` в шаблоне нет. `[5m:1m]` есть только у `ExtraAlert001/003`, у `ExtraAlert002/004` — `changes(...[10m])`, ещё одна subquery `[10m:1m]` — у `ExtraAlert019`.
 
 Часть тяжёлых правил ссылается на высококардинальные метрики `app_inflight_requests`, `app_cache_operations_total`, `app_queue_size`, `app_request_duration_seconds`. Все тяжёлые правила фильтруются по `job="{{ appName }}"`.
 
 Группа `VMRule` создаётся с `concurrency: 4` (`alerts.concurrency` в [`chart/values.yaml`](../chart/values.yaml)). По умолчанию `vmalert` оценивает правила внутри группы последовательно, и 50 правил в группе не укладываются в `evaluationInterval: 1m` (issue #3). Параллельная оценка четырёх правил ускоряет цикл; в действующей конфигурации `search.maxConcurrentRequests: 48` и `search.maxWorkersPerQuery: 4` на реплику `vmselect` (выбрано в #42).
 
-**Итого при 300 экземплярах:** 300 Deployment, 300 Service, 300 `VMServiceScrape`, 300 `VMRule`, 15 000 правил: 6 000 тяжёлых + 9 000 остальных (3 000 базовых + 6 000 простых `ExtraAlert`).
+**Итого при 300 экземплярах:** 300 Deployment, 300 Service, 300 `VMServiceScrape`, 300 `VMRule`, 15 000 правил: 4 500 тяжёлых + 10 500 остальных (3 000 базовых + 7 500 простых `ExtraAlert`).
 
 ![Профиль правил: 15 000 правил на 300 приложений](rule-profile.svg)
 
