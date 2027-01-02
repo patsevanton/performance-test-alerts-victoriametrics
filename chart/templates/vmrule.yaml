@@ -154,19 +154,19 @@ spec:
         {{- if .Values.alerts.extra.enabled }}
         {{- $appName := include "golden-signal-app.name" . }}
         {{- range $i := until (int .Values.alerts.extra.count) }}
-        {{- /* Первые 20 правил — тяжёлый PromQL, остальные — простой профиль */}}
-        {{- $heavy := lt $i 20 }}
+        {{- /* 15 правил — тяжёлый PromQL, остальные — простой профиль */}}
+        {{- $heavy := or (lt $i 4) (and (ge $i 6) (lt $i 10)) (eq $i 11) (eq $i 12) (eq $i 14) (eq $i 15) (and (ge $i 17) (lt $i 20)) }}
         - alert: ExtraAlert{{ printf "%03d" (add $i 1) }}
           expr: |
             {{- if $heavy }}
-            {{- /* 30% subqueries (6 правил: i=0..5) */}}
+            {{- /* subqueries и changes (4 правила: i=0..3) */}}
             {{- if lt $i 6 }}
             {{- if eq (mod $i 2) 0 }}
             max_over_time(rate(app_errors_total{job="{{ $appName }}",status_code=~"5.."}[5m])[5m:1m]) > {{ add 20 $i }}
             {{- else }}
             changes(app_errors_total{job="{{ $appName }}",status_code=~"5.."}[10m]) > {{ add 30 $i }}
             {{- end }}
-            {{- /* 25% joins (5 правил: i=6..10) */}}
+            {{- /* joins (4 правила: i=6..9) */}}
             {{- else if lt $i 11 }}
             {{- if eq (mod $i 2) 0 }}
             rate(app_errors_total{job="{{ $appName }}"}[5m]) * on(route,tenant_id) group_left(region) sum by(route,tenant_id,region) (rate(app_requests_total{job="{{ $appName }}"}[5m])) > {{ add 40 $i }}
@@ -177,7 +177,7 @@ spec:
             {{- else }}
             rate(app_errors_total{job="{{ $appName }}"}[5m]) * on(route,tenant_id) group_left(region,version) sum by(route,tenant_id,region,version) (rate(app_requests_total{job="{{ $appName }}"}[5m])) > {{ add 50 $i }}
             {{- end }}
-            {{- /* 15% label_replace и label_join (3 правила: i=11..13) */}}
+            {{- /* label_replace и label_join (2 правила: i=11..12) */}}
             {{- else if lt $i 14 }}
             {{- if eq $i 11 }}
             sum by (tenant_route) (label_replace(rate(app_errors_total{job="{{ $appName }}"}[5m]), "tenant_route", "$1", "tenant_id", "(.*)")) > {{ add 60 $i }}
@@ -186,7 +186,7 @@ spec:
             {{- else }}
             label_replace(sum by (tenant_id) (rate(app_errors_total{job="{{ $appName }}"}[5m])), "tenant_group", "group-$1", "tenant_id", "tenant-(.*)") > {{ add 80 $i }}
             {{- end }}
-            {{- /* 15% histogram_quantile по высококардинальной оси (3 правила: i=14..16) */}}
+            {{- /* histogram_quantile по высококардинальной оси (2 правила: i=14..15) */}}
             {{- else if lt $i 17 }}
             {{- if eq $i 14 }}
             histogram_quantile(0.99, sum by (le, tenant_id, route) (rate(app_request_latency_seconds_bucket{job="{{ $appName }}"}[5m]))) > {{ add 90 $i }}
@@ -195,7 +195,7 @@ spec:
             {{- else }}
             histogram_quantile(0.999, sum by (le, tenant_id, route, status_code) (rate(app_request_latency_seconds_bucket{job="{{ $appName }}"}[5m]))) > {{ add 110 $i }}
             {{- end }}
-            {{- /* 15% over_time + predict_linear + topk + absent (3 правила: i=17..19) */}}
+            {{- /* over_time + predict_linear (3 правила: i=17..19) */}}
             {{- else }}
             {{- if eq $i 17 }}
             quantile_over_time(0.95, app_request_latency_seconds_count{job="{{ $appName }}"}[10m]) > {{ add 120 $i }}
