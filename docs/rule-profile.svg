@@ -4,37 +4,37 @@
 <rect x="24" y="94" width="924" height="120" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <rect x="40" y="128" width="178.4" height="44" fill="#93c5fd"/>
 <text x="129.2" y="155" font-size="12" fill="#1d4ed8" text-anchor="middle" font-weight="700">10 базовых × 300 = 3 000</text>
-<rect x="218.4" y="128" width="356.8" height="44" fill="#fdba74"/>
-<text x="396.8" y="155" font-size="12" fill="#9a3412" text-anchor="middle" font-weight="700">20 тяжёлых ExtraAlert × 300 = 6 000</text>
-<rect x="575.2" y="128" width="356.8" height="44" fill="#bbf7d0"/>
-<text x="753.6" y="155" font-size="12" fill="#166534" text-anchor="middle" font-weight="700">20 простых ExtraAlert × 300 = 6 000</text>
+<rect x="218.4" y="128" width="356.8" height="44" fill="#bbf7d0"/>
+<text x="396.8" y="155" font-size="12" fill="#166534" text-anchor="middle" font-weight="700">20 простых ExtraAlert × 300 = 6 000</text>
+<rect x="575.2" y="128" width="356.8" height="44" fill="#fdba74"/>
+<text x="753.6" y="155" font-size="12" fill="#9a3412" text-anchor="middle" font-weight="700">20 тяжёлых ExtraAlert × 300 = 6 000</text>
 <text x="40" y="196" font-size="11.5" fill="#475569">Цвета на диаграммах:</text>
 <rect x="180" y="186" width="10" height="10" fill="#93c5fd" rx="2"/>
 <text x="196" y="196" font-size="11.5" fill="#475569">базовые</text>
-<rect x="265" y="186" width="10" height="10" fill="#fdba74" rx="2"/>
-<text x="281" y="196" font-size="11.5" fill="#475569">тяжёлые ExtraAlert</text>
-<rect x="421" y="186" width="10" height="10" fill="#bbf7d0" rx="2"/>
-<text x="437" y="196" font-size="11.5" fill="#475569">простые ExtraAlert</text>
+<rect x="265" y="186" width="10" height="10" fill="#bbf7d0" rx="2"/>
+<text x="281" y="196" font-size="11.5" fill="#475569">простые ExtraAlert</text>
+<rect x="421" y="186" width="10" height="10" fill="#fdba74" rx="2"/>
+<text x="437" y="196" font-size="11.5" fill="#475569">тяжёлые ExtraAlert</text>
 <rect x="24" y="228" width="924" height="340" fill="#ffffff" stroke="#dbe3ee" stroke-width="1.2" rx="11.34"/>
 <text x="40" y="256" font-size="15" fill="#0f172a" font-weight="700">Число правил с функцией или классом выражения</text>
-<text x="40" y="276" font-size="11.5" fill="#64748b">Цвета столбца — вклад базовых, тяжёлых и простых правил; одно правило может быть в нескольких строках.</text>
+<text x="40" y="276" font-size="11.5" fill="#64748b">Цвета столбца — вклад базовых, простых и тяжёлых правил; одно правило может быть в нескольких строках.</text>
 <text x="40" y="313" font-size="11.5" fill="#475569">rate()</text>
 <rect x="420" y="300" width="87.5" height="14" fill="#93c5fd"/>
-<rect x="507.5" y="300" width="187.5" height="14" fill="#fdba74"/>
-<rect x="695" y="300" width="125" height="14" fill="#bbf7d0" rx="3"/>
+<rect x="507.5" y="300" width="125" height="14" fill="#bbf7d0"/>
+<rect x="632.5" y="300" width="187.5" height="14" fill="#fdba74" rx="3"/>
 <text x="828.0" y="313" font-size="11.5" fill="#0f172a">9 600 · 64%</text>
 <text x="40" y="333" font-size="11.5" fill="#475569">histogram_quantile</text>
 <rect x="420" y="320" width="25.0" height="14" fill="#93c5fd"/>
-<rect x="445" y="320" width="37.5" height="14" fill="#fdba74"/>
-<rect x="482.5" y="320" width="50.0" height="14" fill="#bbf7d0" rx="3"/>
+<rect x="445" y="320" width="50.0" height="14" fill="#bbf7d0"/>
+<rect x="495" y="320" width="37.5" height="14" fill="#fdba74" rx="3"/>
 <text x="540.5" y="333" font-size="11.5" fill="#0f172a">2 700 · 18%</text>
 <text x="40" y="353" font-size="11.5" fill="#475569">clamp_min</text>
 <rect x="420" y="340" width="25.0" height="14" fill="#93c5fd"/>
 <rect x="445" y="340" width="75.0" height="14" fill="#bbf7d0" rx="3"/>
 <text x="528.0" y="353" font-size="11.5" fill="#0f172a">2 400 · 16%</text>
 <text x="40" y="373" font-size="11.5" fill="#475569">max_over_time / avg_over_time</text>
-<rect x="420" y="360" width="37.5" height="14" fill="#fdba74"/>
-<rect x="457.5" y="360" width="50.0" height="14" fill="#bbf7d0" rx="3"/>
+<rect x="420" y="360" width="50.0" height="14" fill="#bbf7d0"/>
+<rect x="470" y="360" width="37.5" height="14" fill="#fdba74" rx="3"/>
 <text x="515.5" y="373" font-size="11.5" fill="#0f172a">2 100 · 14%</text>
 <text x="40" y="393" font-size="11.5" fill="#475569">increase()</text>
 <rect x="420" y="380" width="12.5" height="14" fill="#93c5fd"/>
